@@ -1,0 +1,26 @@
+# environments
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# runtime outputs (rebuilt, not committed)
+logs/
+chroma_store/
+
+# never commit notebooks, plots or secrets
+*.ipynb
+.ipynb_checkpoints/
+*.png
+*.jpg
+*.jpeg
+*.svg
+*.pdf
+.env
+*.key
+
+# editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
