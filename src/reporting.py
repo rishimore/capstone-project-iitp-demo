@@ -10,7 +10,7 @@ def fmt(v, nd=4):
         return f"{int(v):,}"
     if isinstance(v, (float, np.floating)):
         if np.isnan(v):
-            return "nan"
+            return ""
         if v != 0 and abs(v) < 1e-4:
             return f"{v:.3e}"
         return f"{v:,.{nd}f}"
