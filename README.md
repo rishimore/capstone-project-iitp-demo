@@ -7,7 +7,7 @@ No real Zomato data, policy or system is involved.
 | Part | What it builds | Status |
 |---|---|---|
 | A | Cleaned, audited, split, documented order data | done: `reports/partA_data_audit.md` |
-| B | ETA regression, cancellation-risk classifier, neural challenger | to do |
+| B | ETA regression, cancellation-risk classifier, neural challenger | done: `reports/partB_*.md`, `models/`, `experiments/experiment_log.csv` |
 | C | Customer segments, anomaly detection, recommender | to do |
 | D | Support assistant (triage, RAG, guardrails, evaluation) | to do |
 | E | API, release gates, monitoring, drift, fairness, docs | to do |
@@ -15,7 +15,8 @@ No real Zomato data, policy or system is involved.
 ## Environment
 
 - Python **3.12.13**, CPU only, on Windows 11. The environment was created with `uv venv --python 3.12 .venv`.
-- Library versions are pinned exactly in `requirements.txt`. Stack: NumPy 2.5.5, pandas 3.1.2, SciPy 1.18.1, scikit-learn 1.9.1.
+- Library versions are pinned exactly in `requirements.txt`. Stack: NumPy 2.5.5, pandas 3.1.2, SciPy 1.18.1, scikit-learn 1.9.1,
+  imbalanced-learn 0.14.2, XGBoost 3.4.1, SHAP 0.54.1, and PyTorch 2.15.0 (CPU-only build, installed from PyTorch's CPU wheel index).
 
 ```bash
 python -m venv .venv            # or: uv venv --python 3.12 .venv
@@ -29,6 +30,9 @@ pip install -r requirements.txt
 |---|---|---|
 | 1 | `python data/generate_data.py` | `orders.csv rows: 12400 \| unique order_id: 12000 \| duplicates: 400` |
 | 2 | `PYTHONPATH=. python scripts/partA_clean_and_audit.py` | `[A] DONE - cleaned rows 11,960; train 9,568; test 2,392` |
+| 3 | `PYTHONPATH=. python scripts/partB_eta.py` (about 7 to 12 min on CPU) | `[B1] DONE - FINAL Lasso(alpha=0.01): test RMSE 5.570 (baseline 14.750, 62.2% lower)` |
+| 4 | `PYTHONPATH=. python scripts/partB_cancel.py` | `[B2] DONE - (a) LogReg default: CV PR-AUC 0.2596, threshold 0.10, test cost 5474.5 INR/1000 (vs 7161.4 at 0.5)` |
+| 5 | `PYTHONPATH=. python scripts/partB_neural.py` (needs step 4's model) | `[B3] DONE - MLP test PR-AUC 0.3042 vs Stage 2 0.3338; serve Stage 2 model` |
 
 On Windows PowerShell, set the path first with `$env:PYTHONPATH="."` and then run `python scripts/...`.
 Every script reads and writes paths relative to the repository root and fixes its random seeds to 42.
@@ -75,8 +79,21 @@ The generator keeps its own seed, 2026.
 
 ```
 data/      generator, generated data, Part A splits
-src/       importable modules (cleaning.py, reporting.py, ...)
-scripts/   one runnable script per Part/stage (partA_*.py, ...)
-reports/   one Markdown report per Part
-docs/      verification_log.md, model cards, decisions.md
+src/          importable modules: cleaning.py (Part A), features.py (shared leak-free features), costs.py, reporting.py
+scripts/      one runnable script per Part/stage: partA_clean_and_audit.py, partB_eta.py, partB_cancel.py, partB_neural.py
+reports/      one Markdown report per Part/stage
+experiments/  experiment_log.csv (Stage 1 runs + one FINAL row)
+models/       eta_pipeline.joblib, cancel_pipeline.joblib, cancel_threshold.json, cancel_mlp.pt
+docs/         verification_log.md, decisions.md (model cards follow in Part E)
 ```
+
+## Part B at a glance
+
+| Model | Choice | Test result |
+|---|---|---|
+| ETA (Stage 1) | Lasso (alpha 0.01), lowest 5-fold CV RMSE of 13 runs | RMSE 5.57 min vs 14.75 baseline (62% lower; target 30%) |
+| Cancellation (Stage 2) | default logistic regression, best CV PR-AUC of 5 approaches (near-tie) | PR-AUC 0.334; at cost threshold 0.10: INR 5,474 per 1,000 orders vs 7,161 at 0.5 |
+| Neural challenger (Stage 3) | MLP 64-32 with batch norm, early-stopped at epoch 19 | PR-AUC 0.304, INR 5,594 per 1,000; not served (no reliable gain) |
+
+`prep_time_min` is not used by any model: it is only known after the food is ready (see `docs/decisions.md`, D4).
+Model files run code when they are loaded, so only load the ones in this repository, and check their SHA-256 values in the reports first.

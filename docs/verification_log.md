@@ -38,3 +38,107 @@ These match the dataset facts in the brief exactly: 12,400 rows, 400 duplicates,
 ```
 
 All post-cleaning assertions passed: the script would stop with an `AssertionError` otherwise. The cleaning log matches the reference run exactly (rows 12,400 / 12,000 / 12,000 / 12,000 / 11,960; missing cells 1,245 / 1,200 / 1,440 / 1,440 / 1,437).
+
+## Part B (run on 2026-12-05)
+
+Commands were run in this order. Stage 3 loads the Stage 2 pipeline from `models/`.
+
+```
+> python scripts/partB_eta.py
+[B1] train=9,568 (fit part 7,654 / validation 1,914) test=2,392
+[B1] data_version (sha256 of data/train.csv) = 6562cc15e32b27fb224cf0a0f5969257d14c6c5bbd044721afbdfeaa6167a411
+[B1] baseline (train mean 53.917) test RMSE = 14.750; 30% target: test RMSE <= 10.325
+[B1] linear design matrix (with intercept): rank 31 of 31 columns (full rank); full one-hot would be rank 31 of 36
+[B1] R01  DummyRegressor(mean)               cv_rmse=14.5551+/-0.2913 val_rmse=14.3093
+[B1] R02  LinearRegression                   cv_rmse=5.4093+/-0.1649 val_rmse=5.4206
+[B1] kNN best k = 15 (cv RMSE 7.3931)
+[B1] R03  KNeighborsRegressor(k=5)           cv_rmse=7.7128+/-0.2104 val_rmse=7.6498
+[B1] R04  KNeighborsRegressor(k=15)          cv_rmse=7.3931+/-0.2526 val_rmse=7.2867
+[B1] R05  Ridge(alpha=1)                     cv_rmse=5.4093+/-0.1649 val_rmse=5.4201
+[B1] R06  Lasso(alpha=0.01)                  cv_rmse=5.4065+/-0.1650 val_rmse=5.4109
+[B1] R07  ElasticNet(alpha=0.00316228, l1_ratio=0.8) cv_rmse=5.4083+/-0.1649 val_rmse=5.4158
+[B1] Ridge alpha=1; Lasso alpha=0.01 zeroes 10 coefficients: ['items', 'hour_sin', 'restaurant_freq', 'rest_rating', 'city_Delhi', 'city_Mumbai', 'city_Pune', 'payment_mode_cod', 'payment_mode_wallet', 'cuisine_Pizza']; ElasticNet alpha=0.00316228 l1_ratio=0.8
+[B1] RandomForest OOB R2=0.8368  validation R2=0.8350  (test R2 0.8333, reporting only)
+[B1] R08  RandomForestRegressor              cv_rmse=5.8694+/-0.1705 val_rmse=5.8119
+[B1] XGBoost early stopping: best iteration 350 (validation RMSE 5.5039)
+[B1] R09  XGBRegressor(early-stopped size)   cv_rmse=5.5314+/-0.1769 val_rmse=5.5039
+[B1] randomised search: 25 XGBoost configs, best cv RMSE 5.4882
+[B1] R10  XGBRegressor(random search best)   cv_rmse=5.4882+/-0.1866 val_rmse=5.4977
+[B1] R11  HistGradientBoostingRegressor      cv_rmse=5.6282+/-0.1615 val_rmse=5.5891
+[B1] R12  RandomForestRegressor(max_depth=8) cv_rmse=6.0011+/-0.1610 val_rmse=5.9588
+[B1] R13  Ridge(alpha=300)                   cv_rmse=5.6326+/-0.1739 val_rmse=5.5744
+[B1] chosen by lowest CV RMSE: R06 Lasso(alpha=0.01) (cv 5.4065)
+[B1] FINAL test RMSE=5.5703 MAE=4.1537 R2=0.8574; reduction vs baseline 62.2% -> 30% target MET
+[B1] residual mean 0.0119 std 5.5714; distance-missing orders = 91
+[B1] RMSE by band: short 4.350 (sd 4.351); medium 4.957 (sd 4.957); long 6.305 (sd 6.312); distance missing 14.076 (sd 14.152)
+[B1] saved models/eta_pipeline.joblib: 0.003 MB, sha256 69a8827ae45ec25d8f62234a12217f450ac2fc9ad03d313288f43cbfd0c2dbff
+[B1] reload check, 5 test predictions: [50.0, 59.0, 57.41, 37.45, 58.15]
+[B1] report written: reports/partB_eta_model.md
+[B1] DONE - FINAL Lasso(alpha=0.01): test RMSE 5.570 (baseline 14.750, 62.2% lower) in 278s
+```
+
+```
+> python scripts/partB_cancel.py
+[B2] train positives 626/9568, test 157/2392; 'never cancelled' accuracy=0.9344; no-skill PR-AUC=0.0656
+[B2] LEAKY logistic regression (with refund_issued, delivery_time_min): test ROC-AUC=0.9978 PR-AUC=0.9610
+[B2] LR default @0.5: TP=15 FP=6 FN=142 TN=2229 P=0.7143 R=0.0955 F1=0.1685 (hand-computed values match)
+[B2] LR balanced @0.5: TP=115 FP=575 FN=42 TN=1660 P=0.1667 R=0.7325 F1=0.2715 (hand-computed values match)
+[B2] (a) LogReg default                         PR-AUC=0.2596+/-0.0348 ROC-AUC=0.7791 P=0.514 R=0.053 F1=0.095
+[B2] (b) LogReg class_weight=balanced           PR-AUC=0.2471+/-0.0301 ROC-AUC=0.7765 P=0.151 R=0.681 F1=0.247
+[B2] (c) LogReg + SMOTE (train folds only)      PR-AUC=0.2482+/-0.0315 ROC-AUC=0.7742 P=0.153 R=0.682 F1=0.250
+[B2] (d) RandomForest class_weight=balanced     PR-AUC=0.2530+/-0.0369 ROC-AUC=0.7694 P=0.238 R=0.417 F1=0.303
+[B2] (e) XGBoost scale_pos_weight               PR-AUC=0.2395+/-0.0214 ROC-AUC=0.7636 P=0.186 R=0.524 F1=0.274
+[B2] best by mean CV PR-AUC: (a) LogReg default (gap to 2nd 0.0067; near-tie=True)
+[B2] tree unpruned train/test PR-AUC 1.0000/0.0846; pruned 0.2033/0.2071; root Gini hand=0.1222916096 library=0.1222916096 (match)
+[B2] cost-optimal threshold on training OOF = 0.10 (OOF cost 5681.4 INR/1000 vs 7492.2 at 0.5)
+[B2] TEST (a) LogReg default: PR-AUC=0.3338 ROC-AUC=0.8079; cost @thr 5474.5 INR/1000 (R=0.580 P=0.209); @0.5 7161.4 (R=0.096 P=0.714); flag-none 7876.3; flag-all 14015.5
+[B2] SHAP additivity holds for 3 orders (max |diff| 1.15e-06); top-5 global: rider_load, order_value_inr, distance_km, payment_mode_cod, promo_used
+[B2] saved models/cancel_pipeline.joblib (0.003 MB, sha256 34642ed47488d48ba9391fe2f8497271e20e97d892476095608ce3054cdb3704) and models/cancel_threshold.json (threshold 0.10)
+[B2] report written: reports/partB_cancel_risk.md
+[B2] DONE - (a) LogReg default: CV PR-AUC 0.2596, threshold 0.10, test cost 5474.5 INR/1000 (vs 7161.4 at 0.5) in 30s
+```
+
+```
+> python scripts/partB_neural.py
+[B3] features from the Stage 2 preprocessing: 30; train part 7,654 (501 pos), validation 1,914 (125 pos), test 2,392
+[B3] parameters: formula 4289 = counted 4289
+[B3] epoch  1 train_loss=1.3389 val_loss=1.2615 val_PR-AUC=0.1183 lr=1.00e-03 *
+[B3] epoch  2 train_loss=1.1893 val_loss=1.1776 val_PR-AUC=0.1686 lr=1.00e-03 *
+[B3] epoch  3 train_loss=1.1259 val_loss=1.1356 val_PR-AUC=0.1885 lr=1.00e-03 *
+[B3] epoch  4 train_loss=1.0866 val_loss=1.1040 val_PR-AUC=0.2116 lr=1.00e-03 *
+[B3] epoch  5 train_loss=1.0563 val_loss=1.0876 val_PR-AUC=0.2269 lr=1.00e-03 *
+[B3] epoch  6 train_loss=1.0302 val_loss=1.0686 val_PR-AUC=0.2400 lr=1.00e-03 *
+[B3] epoch  7 train_loss=1.0121 val_loss=1.0633 val_PR-AUC=0.2454 lr=1.00e-03 *
+[B3] epoch  8 train_loss=0.9887 val_loss=1.0635 val_PR-AUC=0.2429 lr=1.00e-03
+[B3] epoch  9 train_loss=0.9750 val_loss=1.0648 val_PR-AUC=0.2458 lr=1.00e-03 *
+[B3] epoch 10 train_loss=0.9610 val_loss=1.0667 val_PR-AUC=0.2543 lr=1.00e-03 *
+[B3] epoch 11 train_loss=0.9550 val_loss=1.0625 val_PR-AUC=0.2552 lr=1.00e-03 *
+[B3] epoch 12 train_loss=0.9405 val_loss=1.0748 val_PR-AUC=0.2549 lr=1.00e-03
+[B3] epoch 13 train_loss=0.9250 val_loss=1.0752 val_PR-AUC=0.2536 lr=1.00e-03
+[B3] epoch 14 train_loss=0.9175 val_loss=1.0783 val_PR-AUC=0.2537 lr=1.00e-03
+[B3] epoch 15 train_loss=0.9001 val_loss=1.0816 val_PR-AUC=0.2530 lr=1.00e-03
+[B3] epoch 16 train_loss=0.8913 val_loss=1.0861 val_PR-AUC=0.2518 lr=5.00e-04
+[B3] epoch 17 train_loss=0.8785 val_loss=1.0886 val_PR-AUC=0.2519 lr=5.00e-04
+[B3] epoch 18 train_loss=0.8745 val_loss=1.0947 val_PR-AUC=0.2447 lr=5.00e-04
+[B3] epoch 19 train_loss=0.8718 val_loss=1.0968 val_PR-AUC=0.2485 lr=5.00e-04
+[B3] early stopping at epoch 19: no val PR-AUC gain for 8 epochs (best epoch 11); best val PR-AUC 0.2552 at epoch 11
+[B3] checkpoint reloaded into a fresh model: max |logit diff| on validation = 0.00e+00
+[B3] TEST Stage2 PR-AUC=0.3338 R=0.580 P=0.209 cost=5474.5 | MLP PR-AUC=0.3042 R=0.605 P=0.193 cost=5593.6 (thr 0.58)
+[B3] bootstrap 95% CI (MLP - Stage2): cost -307.3..+564.5 INR/1000; PR-AUC -0.0646..+0.0058
+[B3] recommendation: serve Stage 2 model (111 words)
+[B3] report written: reports/partB_neural_challenger.md
+[B3] DONE - MLP test PR-AUC 0.3042 vs Stage 2 0.3338; serve Stage 2 model (17s)
+```
+
+Every assertion in the three scripts passed; a failure would have stopped the script with an `AssertionError`. They cover:
+- the full-rank linear design matrix (31 of 31);
+- exactly one FINAL row holding test metrics, and one 64-character data_version;
+- the ETA model file under 25 MB, reloaded and predicting 5 test rows;
+- hand-computed precision, recall and F1 equal to scikit-learn's;
+- the hand-computed root Gini equal to the library value within 1e-9;
+- SHAP additivity against the XGBoost margin within 1e-4 for three orders;
+- the MLP parameter count by formula equal to `numel()` (4,289);
+- the checkpoint reload with logits within 1e-6;
+- the recommendation at most 150 words.
+
+Each script was run more than once while the reports were being refined. Every rerun printed identical numbers, so the results are deterministic.
