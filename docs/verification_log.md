@@ -142,3 +142,35 @@ Every assertion in the three scripts passed; a failure would have stopped the sc
 - the recommendation at most 150 words.
 
 Each script was run more than once while the reports were being refined. Every rerun printed identical numbers, so the results are deterministic.
+
+## Part C (run on 2026-12-05)
+
+```
+> python scripts/partC_customer_intelligence.py
+[C] K table: K=2 WCSS=3587.0 Dunn=0.1740; K=3 WCSS=900.6 Dunn=0.3342; K=4 WCSS=811.8 Dunn=0.0108; K=5 WCSS=741.8 Dunn=0.0138; K=6 WCSS=702.1 Dunn=0.0282; K=7 WCSS=667.2 Dunn=0.0282
+[C] elbow at K=3 (drop ratio 30.23); highest Dunn at K=3; chosen K=3
+[C] profiles: Late-night big spenders n=338; Occasional light users n=842; Frequent deal-seekers n=620
+[C] PCA explained variance ratios [0.5341, 0.4046, 0.0337, 0.0276] (sum 1.000000); components for 95%: 3
+[C] (a) z-score, abs(z) > 3 on order_value_inr: flagged=120 TP=120 P=1.000 R=1.000 F1=1.000
+[C] (b) IQR rule on order_value_inr (Q1 - 1.5 IQR, Q3 + 1.5 IQR): flagged=156 TP=120 P=0.769 R=1.000 F1=0.870
+[C] (c) Isolation forest, contamination 0.01 (5 features): flagged=120 TP=117 P=0.975 R=0.975 F1=0.975
+[C] Isolation forest, contamination 0.005: flagged=60 TP=60 P=1.000 R=0.500 F1=0.667
+[C] Isolation forest, contamination 0.01: flagged=120 TP=117 P=0.975 R=0.975 F1=0.975
+[C] Isolation forest, contamination 0.02: flagged=240 TP=120 P=0.500 R=1.000 F1=0.667
+[C] order_value_inr skewness 10.46; z cut-off 9183 INR (mean 1019, sd 2721); without the injected baskets the cut-off would be 2056 INR; smallest injected basket 14264 INR
+[C] interactions 19,694, users 2,996, restaurants 80, sparsity 0.9178 (over the 3,000 x 80 panel: 0.9179); train 15,755 / test 3,939
+[C] test RMSE global mean 1.1751 vs item-based 1.0055
+[C] user 1 top-5: [71, 58, 56, 46, 6] predicted [2.469076, 2.343936, 2.288605, 2.282392, 2.278685]
+[C] user 2 top-5: [42, 68, 10, 8, 59] predicted [4.781524, 4.723649, 4.698831, 4.680101, 4.644614]
+[C] user 3 top-5: [1, 11, 12, 13, 14] predicted [4.0, 4.0, 4.0, 4.0, 4.0]
+[C] report written: reports/partC_customer_intelligence.md
+[C] DONE - K=3; best anomaly F1 1.000 ((a) z-score, abs(z) > 3 on order_value_inr); RMSE global 1.175 vs item-based 1.005 (4s)
+```
+
+The brief's reference figures are reproduced exactly:
+- global-mean RMSE 1.175 and item-based RMSE about 1.0 (here 1.0055, inside the 0.85 to 1.05 band);
+- top-5 for user 1: 71, 58, 56, 46, 6;
+- top-5 for user 2: 42, 68, 10, 8, 59;
+- top-5 for user 3: 1, 11, 12, 13, 14, all at 4.0.
+
+The PCA ratios sum to 1 within 1e-6 (asserted). The top-5 lists exclude restaurants the user already rated (asserted).
