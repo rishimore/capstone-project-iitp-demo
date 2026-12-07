@@ -53,8 +53,8 @@ Every prediction appends one JSON line to `logs/predictions.jsonl` with exactly 
 
 | measured at | requests | P50 ms | P95 ms | P99 ms | mean ms |
 |---|---|---|---|---|---|
-| server (model call inside the endpoint) | 200 | 32.36 | 54.41 | 71.05 | 35.14 |
-| client (full HTTP round trip through the test client) | 200 | 42.32 | 69.09 | 83.62 | 45.45 |
+| server (model call inside the endpoint) | 200 | 9.90 | 12.79 | 17.48 | 10.39 |
+| client (full HTTP round trip through the test client) | 200 | 13.67 | 17.89 | 30.71 | 14.54 |
 
 | Metric | Value |
 |---|---|
