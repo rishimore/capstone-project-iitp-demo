@@ -5,6 +5,7 @@ __pycache__/
 *.pyc
 
 # runtime outputs (rebuilt, not committed)
+# logs/ holds logs/predictions.jsonl (prediction logs)
 logs/
 chroma_store/
 .cache/

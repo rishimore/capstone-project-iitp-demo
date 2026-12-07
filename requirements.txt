@@ -1,5 +1,6 @@
 # Python 3.12.13 (CPU only). Exact pins of the stack used for every reported number.
-# torch: install the CPU-only build of 2.15.0 (pass PyTorch's CPU wheel index to pip with --index-url).
+# torch: the CPU-only build of 2.15.0. The Dockerfile adds PyTorch's CPU wheel index as an extra index;
+# locally, install torch from that index first (see README).
 # Part A
 numpy==2.5.5
 pandas==3.1.2
@@ -19,3 +20,9 @@ tokenizers==0.23.3
 chromadb==1.5.9
 rank-bm25==0.2.2
 langchain-text-splitters==1.2.0
+# Part E (serving; httpx is needed by FastAPI's TestClient in tests/api_checks.py)
+fastapi==0.165.2
+starlette==1.10.0
+pydantic==2.14.4
+uvicorn==0.55.0
+httpx==0.29.0
