@@ -1,0 +1,25 @@
+# keep the build context small and free of local state
+.git/
+.gitignore
+.venv/
+venv/
+__pycache__/
+*.pyc
+.cache/
+chroma_store/
+logs/
+.vscode/
+.idea/
+.env
+*.key
+# not needed to serve
+docs/
+reports/
+experiments/*
+!experiments/experiment_log.csv
+tests/
+scripts/
+data/*_imputed.csv
+data/orders.csv
+data/interactions.csv
+models/cancel_mlp.pt
