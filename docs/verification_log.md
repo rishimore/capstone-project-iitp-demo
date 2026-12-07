@@ -276,7 +276,19 @@ exit status: 0
 
 ### Docker
 
-DOCKER_PLACEHOLDER
+Status on 2026-12-07: **not yet run.** The `Dockerfile` and `.dockerignore` are in the repository. The remote Linux
+Docker host used for this project was unreachable on 2026-12-07 (SSH connection timed out), and this machine has no
+local Docker engine. The build and run commands that will be used are:
+
+```
+docker build -t zomato-capstone-api .
+docker run -d --name zomato-api -p 8000:8000 zomato-capstone-api
+curl -s localhost:8000/health
+```
+
+Inside the container `chroma_store/` is absent and `CAPSTONE_LLM=stub` is set, so `/support/ask` returns the refusal
+string with `refused: true`; the prediction endpoints are fully served. This section will be replaced with the real
+output once the build has run.
 
 ### Release gates (`mlops/pipeline_gates.py`)
 
