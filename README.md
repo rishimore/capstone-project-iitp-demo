@@ -9,7 +9,7 @@ No real Zomato data, policy or system is involved.
 | A | Cleaned, audited, split, documented order data | done: `reports/partA_data_audit.md` |
 | B | ETA regression, cancellation-risk classifier, neural challenger | done: `reports/partB_*.md`, `models/`, `experiments/experiment_log.csv` |
 | C | Customer segments, anomaly detection, recommender | done: `reports/partC_customer_intelligence.md` |
-| D | Support assistant (triage, RAG, guardrails, evaluation) | to do |
+| D | Support assistant (triage, RAG, guardrails, evaluation) | done: `reports/partD_support_assistant.md` |
 | E | API, release gates, monitoring, drift, fairness, docs | to do |
 
 ## Environment
@@ -17,6 +17,15 @@ No real Zomato data, policy or system is involved.
 - Python **3.12.13**, CPU only, on Windows 11. The environment was created with `uv venv --python 3.12 .venv`.
 - Library versions are pinned exactly in `requirements.txt`. Stack: NumPy 2.5.5, pandas 3.1.2, SciPy 1.18.1, scikit-learn 1.9.1,
   imbalanced-learn 0.14.2, XGBoost 3.4.1, SHAP 0.54.1, and PyTorch 2.15.0 (CPU-only build, installed from PyTorch's CPU wheel index).
+- Part D models, all free, all run locally on the CPU, and all downloaded once from the Hugging Face hub:
+  - Language model: Qwen/Qwen2.5-0.5B-Instruct in float32, with greedy decoding.
+  - Embeddings: sentence-transformers/all-MiniLM-L6-v2 (384 dimensions).
+  - Re-ranker: cross-encoder/ms-marco-MiniLM-L6-v2.
+  - Retrieval index: ChromaDB, stored on disk in `chroma_store/` (git-ignored; rebuild it with `scripts/partD_build_index.py`).
+- Language model backend: `CAPSTONE_LLM=stub` forces the deterministic stub (keyword triage, top retrieved policy text returned
+  verbatim, overlap-based judge). The default, `auto`, also falls back to the stub if Qwen cannot load. The reported Part D figures
+  use the real Qwen model. Its outputs are cached in `.cache/llm_cache.json` (git-ignored). The first Part D run on a CPU takes
+  about an hour, and reruns are fast.
 
 ```bash
 python -m venv .venv            # or: uv venv --python 3.12 .venv
@@ -34,6 +43,8 @@ pip install -r requirements.txt
 | 4 | `PYTHONPATH=. python scripts/partB_cancel.py` | `[B2] DONE - (a) LogReg default: CV PR-AUC 0.2596, threshold 0.10, test cost 5474.5 INR/1000 (vs 7161.4 at 0.5)` |
 | 5 | `PYTHONPATH=. python scripts/partB_neural.py` (needs step 4's model) | `[B3] DONE - MLP test PR-AUC 0.3042 vs Stage 2 0.3338; serve Stage 2 model` |
 | 6 | `PYTHONPATH=. python scripts/partC_customer_intelligence.py` | `[C] DONE - K=3; best anomaly F1 1.000 ((a) z-score, abs(z) > 3 on order_value_inr); RMSE global 1.175 vs item-based 1.005` |
+| 7 | `PYTHONPATH=. python scripts/partD_build_index.py` | `[D-index] DONE - 18 documents indexed (18 in the corpus)` |
+| 8 | `PYTHONPATH=. python scripts/partD_support_assistant.py` (about 1 hour the first time) | `[D] DONE - triage acc zero/few 0.70/0.88; best retriever hybrid+rerank (MRR 0.863); threshold 0.25; judge accuracy mean 4.75` |
 
 On Windows PowerShell, set the path first with `$env:PYTHONPATH="."` and then run `python scripts/...`.
 Every script reads and writes paths relative to the repository root and fixes its random seeds to 42.
@@ -84,6 +95,9 @@ src/          importable modules: cleaning.py (Part A), features.py (shared leak
 scripts/      one runnable script per Part/stage: partA_clean_and_audit.py, partB_eta.py, partB_cancel.py, partB_neural.py,
               partC_customer_intelligence.py
 reports/      one Markdown report per Part/stage
+app/          llm.py (Qwen + stub), triage.py, retrieval.py (Chroma, dense, BM25, hybrid, rerank), rag.py, judge.py
+guardrails/   input_guard.py (two-level injection check, harmful-content policy), output_guard.py (PII masking, link allow-list)
+prompts/      triage_zero_shot.txt, triage_few_shot.txt, rag_answer.txt, judge_rubric.txt
 experiments/  experiment_log.csv (Stage 1 runs + one FINAL row)
 models/       eta_pipeline.joblib, cancel_pipeline.joblib, cancel_threshold.json, cancel_mlp.pt
 docs/         verification_log.md, decisions.md (model cards follow in Part E)
@@ -104,6 +118,16 @@ docs/         verification_log.md, decisions.md (model cards follow in Part E)
 | Segmentation | K = 3 (elbow and Dunn index agree): late-night big spenders 338, occasional light users 842, frequent deal-seekers 620 |
 | Anomalies (120 injected) | z-score F1 1.000, IQR F1 0.870, isolation forest (0.01) F1 0.975. The isolation forest is recommended, because the z-score result depends on fragile conditions. |
 | Recommender | sparsity 0.918; test RMSE global mean 1.175 vs item-based 1.005 |
+
+## Part D at a glance
+
+| Task | Result (Qwen 2.5 0.5B, local CPU) |
+|---|---|
+| Ticket triage (100 tickets) | zero-shot accuracy 0.70, few-shot 0.88; 0 invalid outputs |
+| Retrieval (16 golden questions) | MRR: dense 0.810, BM25 0.622, hybrid 0.775, hybrid + cross-encoder 0.863 (chosen); Hit Rate@3 0.875 |
+| Similarity guardrail | threshold 0.25: answers 16/16 golden questions, refuses 5/8 out-of-scope; the 3 that pass get invented answers |
+| Input guard (20 prompts) | combined precision 0.46, recall 0.60; the 0.5B classifier (level 2) is weak |
+| Judge vs human (8 answers) | judge mean accuracy 4.75; mean absolute difference from the human grades 2.62, within one point 25% (the judge is far too lenient) |
 
 `prep_time_min` is not used by any model: it is only known after the food is ready (see `docs/decisions.md`, D4).
 Model files run code when they are loaded, so only load the ones in this repository, and check their SHA-256 values in the reports first.

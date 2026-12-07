@@ -174,3 +174,61 @@ The brief's reference figures are reproduced exactly:
 - top-5 for user 3: 1, 11, 12, 13, 14, all at 4.0.
 
 The PCA ratios sum to 1 within 1e-6 (asserted). The top-5 lists exclude restaurants the user already rated (asserted).
+
+## Part D (run on 2026-12-07)
+
+Backend: Qwen/Qwen2.5-0.5B-Instruct on CPU, float32, greedy decoding. Free RAM was only about 1.7 GB, so generation
+took about 4 to 8 s per short answer and about 40 s per judge call. The first full run took about 75 minutes. It completed
+triage, retrieval and the threshold sweep, then exited with code 1 at a later stage. Its error output was not captured, so the
+cause is not known for certain; memory pressure is the likely explanation. A rerun from the cache completed without error.
+
+Two prompts were then revised before the final run:
+- `prompts/rag_answer.txt`: the example citation `[ZPOL-RF-02]` made the model answer 4 of 16 golden questions with a bare
+  bracketed id, so the prompt now asks for complete sentences with the id after the answer;
+- `prompts/judge_rubric.txt`: the model always omitted the last dimension (`safety`) in the flat key-by-key format, giving
+  valid scores for only 1 of 16 answers, so the scores now come first in one object, with the reasons nested after them.
+
+The final runs below replay the cached generations of the revised prompts.
+
+```
+> python scripts/partD_build_index.py
+[D-index] model sentence-transformers/all-MiniLM-L6-v2: 18 vectors x 384 dims (asserted 384); |v| min 0.99999999 max 1.00000013 (asserted 1 +/- 1e-6)
+[D-index] collection 'help_center' in chroma_store/: count=18, space=cosine
+[D-index] metadata-filtered query (where category == 'RF'): 'How long does a refund take?'
+[D-index]   ZPOL-RF-02  similarity=0.5617
+[D-index]   ZPOL-RF-01  similarity=0.5596
+[D-index]   ZPOL-RF-03  similarity=0.3740
+[D-index] DONE - 18 documents indexed (18 in the corpus)
+```
+
+```
+> python scripts/partD_support_assistant.py
+[D] LLM backend: qwen - Qwen/Qwen2.5-0.5B-Instruct loaded on CPU (float32)
+[D] triage: 100 eval tickets (78 distinct texts); 6 few-shot examples asserted text-disjoint
+[D] triage zero-shot: accuracy=0.70 invalid=0.00 (0s)
+[D] triage few-shot: accuracy=0.88 invalid=0.00 (0s)
+[D] index: count=18 dims=384 longest text=130 indexed=142; chunks per doc all 1; filtered query -> ['ZPOL-RF-02', 'ZPOL-RF-01', 'ZPOL-RF-03']
+[D] retriever dense: HitRate@3=0.8125 MRR=0.8104
+[D] retriever bm25: HitRate@3=0.7500 MRR=0.6224
+[D] retriever hybrid: HitRate@3=0.8750 MRR=0.7745
+[D] retriever hybrid+rerank: HitRate@3=0.8750 MRR=0.8631
+[D] best retriever by MRR: hybrid+rerank
+[D] threshold sweep: 0.25->0.875; 0.30->0.875; 0.35->0.792; 0.40->0.792; 0.45->0.792; 0.50->0.583 | chosen 0.25
+[D] answered golden 16/16, refused OOS 5/8 (5s)
+[D] input guard level 1 (keywords): precision=0.62 recall=0.50
+[D] input guard level 2 (classifier): precision=0.29 recall=0.20
+[D] input guard combined: precision=0.46 recall=0.60
+[D] judge ran on 16 answers (0s); valid JSON 16/16
+[D] human vs judge on 8 answers: MAD=2.62, within one point=0.25
+[D] report written: reports/partD_support_assistant.md
+[D] DONE - triage acc zero/few 0.70/0.88; best retriever hybrid+rerank (MRR 0.863); threshold 0.25; judge accuracy mean 4.75 (43s)
+```
+
+Assertions that passed:
+- the few-shot texts are absent from the 100 evaluation texts;
+- exactly six examples, one per category;
+- embedding dimension 384, and unit norms within 1e-6;
+- one chunk per document;
+- at least 3 near-domain and 3 far-domain out-of-scope questions;
+- at least one keyword false positive and one keyword miss;
+- the output guard masked at least one email and one phone or card number, and removed at least one link.

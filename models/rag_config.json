@@ -1,0 +1,6 @@
+{
+ "threshold": 0.25,
+ "retriever": "hybrid+rerank",
+ "context_docs": 3,
+ "chosen_by": "highest combined correct-behaviour rate on 16 golden + 8 out-of-scope questions; ties -> lower"
+}
