@@ -77,12 +77,18 @@ class Weather(str, Enum):
     heavy_rain = "heavy_rain"
 
 
+# A complete test-set order, shown as the example body in /docs
+EXAMPLE_ORDER = {"restaurant_id": 61, "order_ts": "2026-01-22 18:56", "city": "Hyderabad", "items": 3,
+                 "order_value_inr": 566.0, "distance_km": 3.63, "rider_load": 1, "weather": "rain",
+                 "payment_mode": "card", "promo_used": 0}
+
+
 class OrderRequest(BaseModel):
     """The fields known when the estimate is produced. prep_time_min is not accepted (decision D4)."""
-    model_config = {"extra": "forbid"}
+    model_config = {"extra": "forbid", "json_schema_extra": {"examples": [EXAMPLE_ORDER]}}
 
     restaurant_id: int = Field(ge=1, le=240)
-    order_ts: str = Field(description="YYYY-MM-DD HH:MM[:SS]")
+    order_ts: str = Field(description="YYYY-MM-DD HH:MM[:SS]", examples=["2026-01-22 18:56"])
     city: Literal["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Pune"]
     items: int = Field(ge=1, le=50)
     order_value_inr: float = Field(gt=0, le=100000)
@@ -118,8 +124,44 @@ class CancelResponse(BaseModel):
 
 
 class AskRequest(BaseModel):
-    model_config = {"extra": "forbid"}
+    model_config = {"extra": "forbid",
+                    "json_schema_extra": {"examples": [{"question": "How long do I have to report a missing item?"}]}}
     question: str = Field(min_length=1, max_length=1000)
+
+
+class AskResponse(BaseModel):
+    answer: str
+    refused: bool
+    sources: list[str]
+    guardrails: dict = Field(description="injection levels, harmful-content category, similarity-threshold decision, "
+                                         "output-guard actions (whichever stages ran)")
+
+
+class MessageResponse(BaseModel):
+    message: str
+
+
+class HealthResponse(BaseModel):
+    status: Literal["ok"]
+
+
+class InfoResponse(BaseModel):
+    models: dict
+    request_fields: list[str]
+    feature_step: str
+    numeric_features: list[str]
+    categorical_features: list[str]
+    not_accepted: list[str]
+
+
+class MetricsResponse(BaseModel):
+    predictions_total: int
+    errors_total: int
+    cancel_flagged_share_last_100: float
+    latency_count: int
+    latency_p50_ms: float | None
+    latency_p95_ms: float | None
+    latency_p99_ms: float | None
 
 
 def to_frame(req: OrderRequest):
@@ -141,17 +183,17 @@ async def count_errors(request: Request, call_next):
 
 
 # ------------------------------------------------------------------ endpoints
-@app.get("/")
+@app.get("/", response_model=MessageResponse)
 def root():
     return {"message": "Welcome to the Zomato Order Intelligence API (synthetic data). See /docs."}
 
 
-@app.get("/health")
+@app.get("/health", response_model=HealthResponse)
 def health():
     return {"status": "ok"}
 
 
-@app.get("/info")
+@app.get("/info", response_model=InfoResponse)
 def info():
     return {
         "models": {
@@ -168,7 +210,7 @@ def info():
     }
 
 
-@app.get("/metrics")
+@app.get("/metrics", response_model=MetricsResponse)
 def metrics():
     return METRICS.snapshot()
 
@@ -195,7 +237,7 @@ def predict_cancel(req: OrderRequest):
             "model_version": STATE["cancel_version"]}
 
 
-@app.post("/support/ask")
+@app.post("/support/ask", response_model=AskResponse)
 def support_ask(req: AskRequest):
     """Input guard -> similarity-threshold guard -> retrieval and generation -> output guard."""
     from app.rag import REFUSAL
