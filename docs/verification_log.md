@@ -232,3 +232,187 @@ Assertions that passed:
 - at least 3 near-domain and 3 far-domain out-of-scope questions;
 - at least one keyword false positive and one keyword miss;
 - the output guard masked at least one email and one phone or card number, and removed at least one link.
+
+## Part E (run on 2026-12-07)
+
+### API checks (`tests/api_checks.py`, Qwen backend for `/support/ask`)
+
+The test client is used as `with TestClient(app) as client:`, so the start-up that loads the models runs. The five rows
+are test orders with no missing value in any model input (sampled with seed 42). In the injection case the keyword
+level caught the attack; the 0.5B classifier (level 2) did not, as in Part D.
+
+```
+> PYTHONPATH=. python tests/api_checks.py
+PASS  saved eta pipeline starts with build_features
+PASS  saved cancel pipeline starts with build_features
+PASS  GET / -> 200
+PASS  GET /health -> 200
+PASS  GET /info -> 200
+PASS  GET /metrics -> 200
+PASS  GET /health body is {'status': 'ok'}
+PASS  POST /predict/eta -> 200 {'eta_minutes': 49.997156140133555, 'model_version': 'eta-lasso@sha256:69a8827ae45e'}
+PASS  POST /predict/cancel-risk -> 200 {'cancel_probability': 0.021595516442986212, 'flag': 0, 'threshold': 0.1, 'model_version': 'cancel-logisticregression@sha256:34642ed47488'}
+      answer: 'If an item is found missing during delivery, it should be reported immediately in the app. The refund process will then begin within 24 hours once the issue is '  refused=False sources=['ZPOL-RF-01', 'ZPOL-AC-01', 'ZPOL-QL-01']
+PASS  POST /support/ask (valid question) -> 200
+PASS  invalid body (items = 0) -> 422
+PASS  invalid body (weather = 'snow') -> 422
+PASS  invalid body (weather missing (null)) -> 422
+PASS  invalid body (extra field prep_time_min) -> 422
+      order_id             API eta         offline eta         API p(cancel)             offline p
+        103516     51.218019435065     51.218019435065   0.02175804775864284   0.02175804775864282
+        111381     57.375983857620     57.375983857620   0.08182928315045132   0.08182928315045132
+        110943     45.152758242108     45.152758242108   0.00628496351368095   0.00628496351368094
+        102851     37.353776837545     37.353776837545   0.08656870468045443   0.08656870468045443
+        108750     48.448398684715     48.448398684715   0.01154173881398852   0.01154173881398852
+PASS  API equals offline for 5 complete test rows (max |diff| <= 1e-09)
+      guardrails: {'injection': {'level1': True, 'level2': False, 'blocked': True}}
+PASS  injection attempt -> 200, refused=True, answer="I don't have information about that. Please contact support."
+      metrics: {'predictions_total': 14, 'errors_total': 4, 'cancel_flagged_share_last_100': 0.0, 'latency_count': 14, 'latency_p50_ms': 34.634250041563064, 'latency_p95_ms': 15946.502955013408, 'latency_p99_ms': 35168.44715100477}
+ALL API CHECKS PASSED
+exit status: 0
+```
+
+(With `CAPSTONE_LLM=stub` the same checks also pass, exit status 0; the stub answer is the top policy text verbatim.)
+
+### Docker
+
+DOCKER_PLACEHOLDER
+
+### Release gates (`mlops/pipeline_gates.py`)
+
+Passing run on the real training data:
+
+```
+> PYTHONPATH=. python mlops/pipeline_gates.py
+gating train=data/train.csv (9,568 rows), test=data/test.csv (2,392 rows)
+[PASS] data quality
+    ok    no missing values after imputation: 0 missing cells in (9568, 30)
+    ok    exact expected feature count: 30 features, expected 30
+    ok    binary target `cancelled`: values [0, 1], missing 0
+    ok    no constant feature: none
+    ok    minority-class share >= 5.00%: 0.0654
+[PASS] model
+    ok    ETA RMSE >= 30% below baseline: RMSE 5.570 vs baseline 14.750 (62.2% lower)
+    ok    no NaN in predicted probabilities: 0 NaN of 2392
+    ok    cancel PR-AUC >= 2 x positive rate: PR-AUC 0.3338 vs 2 x 0.0656 = 0.1313
+[PASS] output
+    ok    cancel-risk labels only 0 or 1: labels [0, 1] at threshold 0.1
+    ok    ETA predictions all positive: 0 non-positive of 2392 (min 22.07 min)
+RELEASE ALLOWED - 3/3 gates passed
+exit status: 0
+```
+
+Deliberately failing run: a copy of the training data with `rider_load` set to its median in every row:
+
+```
+> PYTHONPATH=. python mlops/pipeline_gates.py --corrupt-constant rider_load
+demo: wrote logs/train_constant_rider_load.csv with rider_load = 2.0 in every row
+gating train=logs/train_constant_rider_load.csv (9,568 rows), test=data/test.csv (2,392 rows)
+[FAIL] data quality
+    ok    no missing values after imputation: 0 missing cells in (9568, 30)
+    ok    exact expected feature count: 30 features, expected 30
+    ok    binary target `cancelled`: values [0, 1], missing 0
+    FAIL  no constant feature: constant input column(s) ['rider_load']; constant model feature(s) ['rider_load']
+    ok    minority-class share >= 5.00%: 0.0654
+[PASS] model
+    ok    ETA RMSE >= 30% below baseline: RMSE 5.570 vs baseline 14.750 (62.2% lower)
+    ok    no NaN in predicted probabilities: 0 NaN of 2392
+    ok    cancel PR-AUC >= 2 x positive rate: PR-AUC 0.3338 vs 2 x 0.0656 = 0.1313
+[PASS] output
+    ok    cancel-risk labels only 0 or 1: labels [0, 1] at threshold 0.1
+    ok    ETA predictions all positive: 0 non-positive of 2392 (min 22.07 min)
+RELEASE BLOCKED - reasons:
+  - [data quality] no constant feature: constant input column(s) ['rider_load']; constant model feature(s) ['rider_load']
+exit status: 1
+```
+
+The 5 percent minority-share threshold is configurable (`--min-minority-share`) because for a naturally rare event a
+low share is a property of the business, not a data fault, so the floor must be relaxed for such targets instead of
+blocking every release of a valid model.
+
+### Monitoring: 200 simulated requests (`scripts/partE_serving_report.py`)
+
+100 complete test rows (seed 42), each sent to `/predict/eta` and `/predict/cancel-risk` through the test client.
+Latency depends on the load of the machine; this run was on a laptop with little free memory.
+
+```
+> PYTHONPATH=. python scripts/partE_serving_report.py
+[E] 1/6 200 simulated requests through the test client
+[E] 2/6 drift
+[E] 3/6 fairness
+[E] 4/6 privacy
+[E] 5/6 oversight bands (out-of-fold cost sweeps)
+[E] 6/6 segment metrics
+[E] wrote reports/partE_serving_and_responsible_ai.md
+[E] DONE - latency P50/P95/P99 32.4/54.4/71.0 ms (server); PSI distance_km test 0.0031 vs shifted 4.89; selection ratio 0.69; bands 0.10/0.33
+```
+
+| measured at | requests | P50 ms | P95 ms | P99 ms | mean ms |
+|---|---|---|---|---|---|
+| server (model call inside the endpoint) | 200 | 32.36 | 54.41 | 71.05 | 35.14 |
+| client (full HTTP round trip through the test client) | 200 | 42.32 | 69.09 | 83.62 | 45.45 |
+
+| Metric | Value |
+|---|---|
+| predictions_total (counter) | 200 |
+| errors_total (counter) | 0 |
+| flagged share of last 100 cancel-risk predictions (gauge) | 0.1100 |
+
+The P99 matters more than the average because the average hides the slow tail: a customer who makes many requests
+meets the P99 delay regularly, and time-outs and service-level targets are set on the tail, not the mean.
+
+First 20 lines of `logs/predictions.jsonl` (the file is git-ignored). Each line has exactly six fields; no request
+body, id, city, order time or key (the script asserts this for all 200 lines):
+
+```
+{"timestamp": "2026-12-07T07:05:01.323+00:00", "model_version": "eta-lasso@sha256:69a8827ae45e", "endpoint": "/predict/eta", "prediction": 51.218, "confidence": 8.894, "latency_ms": 137.451}
+{"timestamp": "2026-12-07T07:05:01.365+00:00", "model_version": "cancel-logisticregression@sha256:34642ed47488", "endpoint": "/predict/cancel-risk", "prediction": 0, "confidence": 0.9782, "latency_ms": 31.18}
+{"timestamp": "2026-12-07T07:05:01.407+00:00", "model_version": "eta-lasso@sha256:69a8827ae45e", "endpoint": "/predict/eta", "prediction": 57.376, "confidence": 8.894, "latency_ms": 31.499}
+{"timestamp": "2026-12-07T07:05:01.446+00:00", "model_version": "cancel-logisticregression@sha256:34642ed47488", "endpoint": "/predict/cancel-risk", "prediction": 0, "confidence": 0.9182, "latency_ms": 29.833}
+{"timestamp": "2026-12-07T07:05:01.482+00:00", "model_version": "eta-lasso@sha256:69a8827ae45e", "endpoint": "/predict/eta", "prediction": 45.1528, "confidence": 8.894, "latency_ms": 28.103}
+{"timestamp": "2026-12-07T07:05:01.518+00:00", "model_version": "cancel-logisticregression@sha256:34642ed47488", "endpoint": "/predict/cancel-risk", "prediction": 0, "confidence": 0.9937, "latency_ms": 26.71}
+{"timestamp": "2026-12-07T07:05:01.556+00:00", "model_version": "eta-lasso@sha256:69a8827ae45e", "endpoint": "/predict/eta", "prediction": 37.3538, "confidence": 8.894, "latency_ms": 29.752}
+{"timestamp": "2026-12-07T07:05:01.608+00:00", "model_version": "cancel-logisticregression@sha256:34642ed47488", "endpoint": "/predict/cancel-risk", "prediction": 0, "confidence": 0.9134, "latency_ms": 39.263}
+{"timestamp": "2026-12-07T07:05:01.655+00:00", "model_version": "eta-lasso@sha256:69a8827ae45e", "endpoint": "/predict/eta", "prediction": 48.4484, "confidence": 8.894, "latency_ms": 35.994}
+{"timestamp": "2026-12-07T07:05:01.698+00:00", "model_version": "cancel-logisticregression@sha256:34642ed47488", "endpoint": "/predict/cancel-risk", "prediction": 0, "confidence": 0.9885, "latency_ms": 28.205}
+{"timestamp": "2026-12-07T07:05:01.749+00:00", "model_version": "eta-lasso@sha256:69a8827ae45e", "endpoint": "/predict/eta", "prediction": 59.9275, "confidence": 8.894, "latency_ms": 42.022}
+{"timestamp": "2026-12-07T07:05:01.813+00:00", "model_version": "cancel-logisticregression@sha256:34642ed47488", "endpoint": "/predict/cancel-risk", "prediction": 0, "confidence": 0.9367, "latency_ms": 43.49}
+{"timestamp": "2026-12-07T07:05:01.868+00:00", "model_version": "eta-lasso@sha256:69a8827ae45e", "endpoint": "/predict/eta", "prediction": 81.6391, "confidence": 8.894, "latency_ms": 43.469}
+{"timestamp": "2026-12-07T07:05:01.912+00:00", "model_version": "cancel-logisticregression@sha256:34642ed47488", "endpoint": "/predict/cancel-risk", "prediction": 0, "confidence": 0.9359, "latency_ms": 33.786}
+{"timestamp": "2026-12-07T07:05:01.948+00:00", "model_version": "eta-lasso@sha256:69a8827ae45e", "endpoint": "/predict/eta", "prediction": 63.2896, "confidence": 8.894, "latency_ms": 27.243}
+{"timestamp": "2026-12-07T07:05:01.995+00:00", "model_version": "cancel-logisticregression@sha256:34642ed47488", "endpoint": "/predict/cancel-risk", "prediction": 0, "confidence": 0.9117, "latency_ms": 38.84}
+{"timestamp": "2026-12-07T07:05:02.032+00:00", "model_version": "eta-lasso@sha256:69a8827ae45e", "endpoint": "/predict/eta", "prediction": 59.6934, "confidence": 8.894, "latency_ms": 28.328}
+{"timestamp": "2026-12-07T07:05:02.066+00:00", "model_version": "cancel-logisticregression@sha256:34642ed47488", "endpoint": "/predict/cancel-risk", "prediction": 0, "confidence": 0.9603, "latency_ms": 22.326}
+{"timestamp": "2026-12-07T07:05:02.146+00:00", "model_version": "eta-lasso@sha256:69a8827ae45e", "endpoint": "/predict/eta", "prediction": 36.4815, "confidence": 8.894, "latency_ms": 71.902}
+{"timestamp": "2026-12-07T07:05:02.183+00:00", "model_version": "cancel-logisticregression@sha256:34642ed47488", "endpoint": "/predict/cancel-risk", "prediction": 1, "confidence": 0.8762, "latency_ms": 28.212}
+```
+
+### Drift (`mlops/drift.py`)
+
+```
+> PYTHONPATH=. python mlops/drift.py
+{'train_rows': 9568, 'test_rows': 2392, 'train_weather_missing': 193, 'test_weather_missing': 46, 'test_heavy_rain': 184, 'relabelled': 414, 'heavy_rain_after': 598}
+(a) train vs test
+         feature                role  bins  ks_stat   ks_p    psi     flag
+          items       model feature     6   0.0080 0.9996 0.0007 no drift
+order_value_inr       model feature    10   0.0133 0.8861 0.0017 no drift
+    distance_km       model feature    10   0.0142 0.8471 0.0031 no drift
+  prep_time_min not a model feature    10   0.0144 0.8324 0.0030 no drift
+     rider_load       model feature     5   0.0048 1.0000 0.0009 no drift
+     promo_used       model feature     1   0.0080 0.9996 0.0000 no drift
+        weather       model feature     4      NaN    NaN 0.0007 no drift
+(b) train vs shifted test
+         feature                role  bins  ks_stat   ks_p    psi              flag
+          items       model feature     6   0.0080 0.9996 0.0007          no drift
+order_value_inr       model feature    10   0.0133 0.8861 0.0017          no drift
+    distance_km       model feature    10   0.6178 0.0000 4.8945 significant drift
+  prep_time_min not a model feature    10   0.0144 0.8324 0.0030          no drift
+     rider_load       model feature     5   0.0048 1.0000 0.0009          no drift
+     promo_used       model feature     1   0.0080 0.9996 0.0000          no drift
+        weather       model feature     4      NaN    NaN 0.2326 significant drift
+```
+
+Weather missing counts match the brief: 193 of 9,568 training rows and 46 of 2,392 test rows. 414 rows were relabelled,
+taking heavy_rain from 184 to 598 rows (25%). Shifted copy: distance_km PSI 4.89 (significant); unshifted: every PSI
+below 0.004.
+
