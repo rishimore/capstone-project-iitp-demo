@@ -29,10 +29,12 @@ from xgboost import XGBClassifier
 from src.costs import COST_FN, COST_FP, confusion, cost_per_1000, sweep
 from src.features import (CANCEL_TARGET, RAW_INPUT_COLS, SEED, build_features, compute_freq_counts,
                           feature_step, load_split, make_pipeline, make_preprocessor, sha256_file)
+from src.analysis_text import AnalysisText
 from src.reporting import fmt, md_kv, md_table
 
 np.random.seed(SEED)
 REPORT = "reports/partB_cancel_risk.md"
+ANALYSIS = "reports/analysis/partB_cancel.md"   # the student's own-words paragraphs
 MODEL = "models/cancel_pipeline.joblib"
 THRESH = "models/cancel_threshold.json"
 LEAKY = ["refund_issued", "delivery_time_min"]
@@ -376,6 +378,32 @@ R.append("## 8. Saved artefacts\n")
 R.append(md_kv([("Pipeline", f"{MODEL} - build_features -> ColumnTransformer -> {best_name} ({size_mb:.3f} MB)"),
                 ("SHA-256", f"`{sha256_file(MODEL)}`"), ("Threshold", f"{THRESH} -> {thr:.2f}")], headers=("Item", "Value")))
 R.append("\nModel files execute code when loaded: never load one from an untrusted source.\n")
+# ------------------------------------------------------------------ own-words paragraphs (reports/analysis/partB_cancel.md)
+OWN = AnalysisText(ANALYSIS)
+V = {
+    "dummy_acc": f"{dummy_acc:.1%}", "positive_rate": f"{noskill_ap:.3f}", "leaky_auc": f"{leaky_auc:.3f}",
+    "recall_balanced": f"{m_bal['recall']:.2f}", "precision_balanced": f"{m_bal['precision']:.2f}",
+    "best_approach": best_name, "best_cv_prauc": f"{cmp_df['cv pr_auc'].iloc[0]:.4f}",
+    "runner_up": cmp_df.approach.iloc[1], "runner_up_cv_prauc": f"{cmp_df['cv pr_auc'].iloc[1]:.4f}",
+    "gap": f"{gap:.4f}", "fold_std": f"{cmp_df['pr_auc fold std'].iloc[0]:.4f}",
+    "tree_train_prauc": f"{tree_rows[0][3]:.3f}", "tree_test_prauc": f"{tree_rows[0][4]:.3f}",
+    "pruned_test_prauc": f"{tree_rows[1][4]:.3f}",
+    "gap_unpruned": f"{tree_df['train - test gap'].iloc[0]:.3f}", "gap_pruned": f"{tree_df['train - test gap'].iloc[1]:.3f}",
+    "threshold": f"{thr:.2f}", "saving": f"{op_05['cost_per_1000'] - op_best['cost_per_1000']:.1f}",
+    "cost_thr": f"{op_best['cost_per_1000']:.1f}", "cost_05": f"{op_05['cost_per_1000']:.1f}",
+    "recall_05": f"{op_05['recall']:.2f}", "recall_thr": f"{op_best['recall']:.2f}",
+    "precision_thr": f"{op_best['precision']:.2f}",
+}
+OWN.replace_paragraph(R, "metric_choice", "Accuracy is a poor headline metric", V)
+OWN.replace_paragraph(R, "leakage", "With those two columns the model looks almost perfect", V)
+OWN.replace_paragraph(R, "default_threshold", "`predict()` is just", V)
+OWN.replace_paragraph(R, "approach_choice", "**Chosen by mean CV PR-AUC:", V,
+                      prefix=f"**Chosen by mean CV PR-AUC: {best_name}** ({cmp_df['cv pr_auc'].iloc[0]:.4f}). ")
+OWN.replace_paragraph(R, "pruning", "The unpruned tree memorises", V)
+OWN.replace_paragraph(R, "threshold_business", "Moving from 0.5 to", V)
+OWN.replace_paragraph(R, "shap_reading", "This XGBoost model is trained with `scale_pos_weight`", V)
+print(f"[B2] {OWN.summary()}")
+
 with open(REPORT, "w", encoding="utf-8") as f:
     f.write("\n".join(R))
 print(f"[B2] report written: {REPORT}")

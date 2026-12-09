@@ -30,12 +30,14 @@ from src.features import (CATEGORICAL_FEATURES, DISTANCE_EDGES, DISTANCE_LABELS,
                           RAW_INPUT_COLS, SEED, build_features, compute_freq_counts,
                           eta_validation_split, load_split, make_pipeline, make_preprocessor,
                           sha256_file)
+from src.analysis_text import AnalysisText
 from src.reporting import fmt, md_kv, md_table
 
 np.random.seed(SEED)
 os.makedirs("models", exist_ok=True)
 os.makedirs("experiments", exist_ok=True)
 REPORT = "reports/partB_eta_model.md"
+ANALYSIS = "reports/analysis/partB_eta.md"   # the student's own-words paragraphs
 LOG = "experiments/experiment_log.csv"
 MODEL = "models/eta_pipeline.joblib"
 T0 = time.time()
@@ -523,6 +525,26 @@ R.append(md_kv([
 ], headers=("Item", "Value")))
 R.append("\n**Security:** a joblib or pickle file can execute arbitrary code when it is loaded. Never load a model file "
          "from an untrusted source. Verify the SHA-256 above before loading.\n")
+# ------------------------------------------------------------------ own-words paragraphs (reports/analysis/partB_eta.md)
+OWN = AnalysisText(ANALYSIS)
+V = {
+    "best_k": best_k, "rf_oob_r2": f"{rf_oob_r2:.4f}", "rf_val_r2": f"{rf_val_r2:.4f}",
+    "chosen_model": best.model, "cv_rmse": f"{best.cv_rmse_mean:.4f}", "cv_std": f"{best.cv_rmse_std:.4f}",
+    "test_rmse": f"{test_rmse:.2f}", "test_mae": f"{test_mae:.1f}", "p90_abs": f"{p90_abs:.1f}",
+    "baseline_rmse": f"{baseline_test_rmse:.1f}",
+    "short_sd": f"{s:.2f}", "medium_sd": f"{mm:.2f}", "long_sd": f"{l:.2f}", "missing_rmse": f"{missing_row.rmse:.2f}",
+    "worst_city": worst_city, "worst_city_rmse": f"{by_city.rmse.max():.2f}", "best_city_rmse": f"{by_city.rmse.min():.2f}",
+}
+OWN.replace_paragraph(R, "knn_k", "Chosen k = **", V, prefix=f"Chosen k = **{best_k}**. ")
+OWN.replace_paragraph(R, "lasso_zero", "A zeroed dummy means", V)
+OWN.replace_paragraph(R, "oob", "The out-of-bag R-squared (", V)
+OWN.replace_paragraph(R, "importance", "The two rankings can disagree.", V)
+OWN.replace_paragraph(R, "model_choice", "The four best runs by CV RMSE are", V)
+OWN.replace_paragraph(R, "error_spread", "Error spread **", V)
+OWN.replace_paragraph(R, "business", "**In business terms:**", V, prefix="**In business terms:** ")
+OWN.replace_paragraph(R, "limitations", "**Limitations.**", V, prefix="**Limitations.** ")
+print(f"[B1] {OWN.summary()}")
+
 with open(REPORT, "w", encoding="utf-8") as f:
     f.write("\n".join(R))
 print(f"[B1] report written: {REPORT}")

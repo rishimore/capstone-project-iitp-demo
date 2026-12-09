@@ -46,6 +46,21 @@ class AnalysisText:
         self.used_own.append(key)
         return _PLACEHOLDER.sub(fill, own)
 
+    def replace_paragraph(self, R, key, marker, values, prefix=""):
+        """In the list of report chunks R, swap the one chunk containing `marker` for the student's text.
+
+        `prefix` (for example a bold label or a computed fact) is kept in front of the student's text. A
+        missing or empty section leaves the chunk as it is. Exactly one chunk must contain the marker."""
+        hits = [i for i, chunk in enumerate(R) if marker in chunk]
+        if len(hits) != 1:
+            raise ValueError(f"marker for section '{key}' found in {len(hits)} report chunks, expected 1: {marker!r}")
+        i = hits[0]
+        default = R[i].strip("\n")
+        text = self.render(key, default, values)
+        if text is not default:
+            lead = R[i][: len(R[i]) - len(R[i].lstrip("\n"))]
+            R[i] = lead + prefix + text + "\n"
+
     def summary(self):
         n = len(self.used_own) + len(self.used_default)
         msg = f"own-words analysis: {len(self.used_own)}/{n} sections from {self.path}"

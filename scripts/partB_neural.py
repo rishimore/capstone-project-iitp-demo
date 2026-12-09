@@ -22,6 +22,7 @@ from torch.utils.data import DataLoader, TensorDataset
 
 from src.costs import COST_FN, COST_FP, confusion, cost_per_1000, sweep
 from src.features import CANCEL_TARGET, RAW_INPUT_COLS, SEED, load_split
+from src.analysis_text import AnalysisText
 from src.reporting import md_kv, md_table
 
 T0 = time.time()
@@ -29,6 +30,7 @@ torch.manual_seed(SEED)
 np.random.seed(SEED)
 torch.set_num_threads(1)              # deterministic CPU results
 REPORT = "reports/partB_neural_challenger.md"
+ANALYSIS = "reports/analysis/partB_neural.md"   # the student's own-words paragraphs
 CKPT = "models/cancel_mlp.pt"
 BATCH, MAX_EPOCHS, PATIENCE, LR = 256, 60, 8, 1e-3
 
@@ -190,6 +192,13 @@ rec = (f"Serve the {'MLP' if serve_mlp else 'Stage 2 model'}. "
           "The Stage 2 model also wins on interpretability (each coefficient states how a factor such as cash "
           "on delivery moves the risk, which operations staff can act on) and on operating cost: one small scikit-learn artefact, no PyTorch runtime, "
           "simpler monitoring. Keep the MLP as a monitored challenger and retrain it if data volume grows."))
+OWN = AnalysisText(ANALYSIS)
+V = {"n_test": f"{len(y_test):,}", "s2_prauc": f"{s2_row['PR-AUC']:.3f}", "mlp_prauc": f"{mlp_row['PR-AUC']:.3f}",
+     "prauc_ci_low": f"{ci_ap[0]:+.3f}", "prauc_ci_high": f"{ci_ap[1]:+.3f}",
+     "s2_cost": f"{s2_row['cost INR/1000']:.0f}", "mlp_cost": f"{mlp_row['cost INR/1000']:.0f}",
+     "cost_ci_low": f"{ci_cost[0]:+.0f}", "cost_ci_high": f"{ci_cost[1]:+.0f}"}
+rec = OWN.render("recommendation", rec, V)
+print(f"[B3] {OWN.summary()}")
 n_words = len(rec.split())
 assert n_words <= 150, n_words
 print(f"[B3] recommendation: serve {'MLP' if serve_mlp else 'Stage 2 model'} ({n_words} words)")
