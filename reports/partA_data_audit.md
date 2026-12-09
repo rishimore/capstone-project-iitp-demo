@@ -104,7 +104,7 @@ Skewness is computed on the un-imputed training rows, using the log of the value
 | delivery_time_min | 0.7173 | -0.0892 |
 | order_value_inr | 10.5778 | 0.6672 |
 
-Both targets are right-skewed. `order_value_inr` is far more skewed (10.58) because the injected party-size baskets sit in a long right tail. The log transform pulls it to 0.67. `delivery_time_min` goes from 0.72 to -0.09, so the log mostly removes its mild right skew.
+The order_value_inr column is much more positively skewed (10.58) because a small number of very large orders create a long right tail. The log transformation significantly reduced its skewness to 0.67 and also made delivery_time_min more symmetric, reducing its skewness from 0.72 to -0.09.
 
 **Correlation of candidate features with delivery_time_min** (Pearson r, pairwise-complete, training set; weather and payment mode as 0/1 indicators). The three highest |r| are the top three rows.
 
@@ -121,7 +121,7 @@ Both targets are right-skewed. `order_value_inr` is far more skewed (10.58) beca
 | promo_used | -0.0100 | 0.0100 |
 | payment_cod | -0.0062 | 0.0062 |
 
-Top three: **distance_km** (r = 0.797), **prep_time_min** (r = 0.376) and **weather_heavy_rain** (r = 0.239). Travel distance dominates, with kitchen preparation time a clear second. The third is well behind; the next feature, rider_load, has r = 0.194. Features with |r| < 0.05 (order_value_inr, items, promo_used, payment_cod) have essentially no linear relation with delivery time.
+Top three: distance_km (0.797), prep_time_min (0.376), and heavy rain (0.239), which makes real-world sense because longer distances, preparation time, and bad weather increase delivery time. Features like order value, basket size, promo usage, and COD have almost no correlation with delivery time. Therefore, Zomato should prioritize distance, preparation time, and weather when building its ETA prediction model to improve delivery-time accuracy.
 
 **Data-quality table** (counts measured on the 12,000 de-duplicated raw rows; the 400 duplicates themselves are a further accuracy/consistency defect removed by step 1)
 
@@ -152,7 +152,7 @@ Top three: **distance_km** (r = 0.797), **prep_time_min** (r = 0.376) and **weat
 | Significance level | 0.05 |
 | Decision | reject H0 |
 
-**Business reading:** rain orders take longer: the median is 8.2 minutes higher than in clear weather, and the difference is statistically significant. The ETA model needs weather as an input, or rainy-day promises will be too optimistic.
+**Business reading:** When it rains, the median delivery time increases from 48.5 minutes to 56.75 minutes, meaning deliveries take approximately 8.2 minutes longer. Zomato should adjust its delivery ETA during rainy weather by adding extra buffer time so customers receive realistic delivery estimates and have a better experience.
 
 ### Test 2 - Do the five cities differ in delivery time?
 
@@ -176,7 +176,7 @@ Top three: **distance_km** (r = 0.797), **prep_time_min** (r = 0.376) and **weat
 | Decision | fail to reject H0 |
 | Sensitivity: one-way ANOVA F, p | 0.6622, 0.6182 |
 
-**Business reading:** there is no evidence that the cities differ in delivery time (city means range only from 53.51 to 54.17 min). One ETA logic can serve all five cities, and city should not be expected to add much to the ETA model.
+**Business reading:** The average delivery times across cities are almost identical, with a difference of less than one minute, and the p-value of 0.56 indicates no statistically significant difference. Therefore, Zomato does not need separate ETA rules for each city and can use a common ETA policy across cities.
 
 ### Test 3 - Is payment mode associated with cancellation?
 
@@ -218,9 +218,9 @@ Cancellation rate by payment mode:
 | Significance level | 0.05 |
 | Decision | reject H0 |
 
-**Business reading:** cancellation depends on payment mode. Cash-on-delivery orders cancel at 13.6%, against 4.9% for all other modes combined, so payment mode is a useful risk signal for Part B.
+**Business reading:** Payment mode is strongly associated with order cancellations, with COD orders having a 13.6% cancellation rate compared to just 4.9% for other payment modes. Zomato can use payment mode as an important feature in its Part B cancellation-risk model to identify high-risk COD orders and take preventive actions, such as confirming orders before processing.
 
-**Association is not causation.** This is observational data. Customers who choose cash on delivery may differ in other ways that also drive cancellation, such as basket size, distance or intent. Removing COD would not necessarily remove those cancellations; only a controlled experiment could show that.
+**Association is not causation.** No, the higher cancellation rate for COD does not prove that COD itself causes cancellations because COD customers may differ in other ways, such as order size, delivery distance, or purchase intention. Banning COD would not necessarily eliminate cancellations because other factors may also contribute. To establish causation, Zomato could conduct a randomized controlled experiment by randomly assigning eligible customers different payment options and comparing their cancellation rates.
 
 ### Test 4 - 95% confidence interval of mean delivery time
 
@@ -234,8 +234,8 @@ Cancellation rate by payment mode:
 | 95% CI lower | 53.6249 |
 | 95% CI upper | 54.2083 |
 
-**Interpretation:** if we drew many training sets the same way and built this interval each time, about 95% of those intervals would contain the true mean delivery time. Here the interval [53.62, 54.21] min is one of them. It is not a 95% probability for this particular interval, and it is not a range that holds 95% of individual orders.
+**Interpretation:** The 95% confidence interval [53.62, 54.21] minutes means that if we repeatedly took samples and calculated confidence intervals using the same method, approximately 95% of those intervals would contain the true population mean delivery time. It does not mean that 95% of individual orders fall within this range or that there is a 95% probability that the true mean lies within this specific calculated interval.
 
-**Type I error (test 1):** concluding that rain changes delivery time when it really does not. The business would then pad rainy-day ETAs for no reason and look slower than it is.
+**Type I error (test 1):** Zomato incorrectly assumes that rain increases delivery time and adds unnecessary buffer time to customer ETAs. This may make estimated delivery times longer than necessary, frustrating customers and potentially reducing orders.
 
-**Type II error (test 1):** missing a real rain effect. The business would then keep promising clear-weather ETAs on rainy days, which leads to late orders, delay credits and unhappy customers.
+**Type II error (test 1):** Zomato fails to recognize that rain actually increases delivery time and does not adjust customer ETAs. Deliveries arrive later than promised, leading to customer dissatisfaction, complaints, and loss of trust.
