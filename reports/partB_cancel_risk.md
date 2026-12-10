@@ -16,7 +16,7 @@ Positive class: `cancelled = 1`, an order that is cancelled before delivery. The
 | 'Never cancelled' dummy accuracy (test) | 0.9344 |
 | No-skill PR-AUC (= test positive rate) | 0.0656 |
 
-Accuracy is a poor headline metric: a model that never flags anything scores 93.4% and catches zero cancellations. ROC-AUC is also flattering, because its false-positive rate is divided by the huge number of negatives, so thousands of needless calls barely move it. The precision-recall AUC is preferred because both of its axes are about the rare positive class: how many cancellations we catch and how many of our flags are real. Its no-skill value is the 0.066 positive rate, not 0.5.
+Accuracy is misleading because only 6.6% of orders are cancelled, so a model that predicts every order as non-cancelled still achieves 93.4% accuracy while failing to identify any cancellations. PR-AUC is a better metric than ROC-AUC because it focuses on the minority cancellation class by measuring precision and recall, helping Zomato understand how many cancellations the model catches and how many flagged orders are actually cancelled.
 
 ## 2. Leakage audit with evidence
 
@@ -25,7 +25,7 @@ Accuracy is a poor headline metric: a model that never flags anything scores 93.
 | Plain logistic regression WITH refund_issued and delivery_time_min: test ROC-AUC | 0.9978 |
 | ... test PR-AUC | 0.9610 |
 
-With those two columns the model looks almost perfect (ROC-AUC 0.998), but that is a leak and it would collapse in production. `refund_issued` is written after the outcome and equals 1 for every cancelled order. `delivery_time_min` exists only once an order has been delivered (a cancelled order never gets a real one). Neither is available when the order is placed, so both are removed and every result below uses the leak-free feature set.
+The ROC-AUC of 0.998 is misleading because the model uses data leakage, learning from information that becomes available only after the order outcome is known. Both refund_issued and delivery_time_min must be removed because they are unavailable when an order is placed; if deployed, the model would perform poorly in real-world predictions because it cannot access these future values at prediction time.
 
 **Leakage register (order time)**. This is the Stage 1 register plus the decisions that are specific to this model.
 
@@ -66,7 +66,7 @@ Hand check (precision = TP/(TP+FP), recall = TP/(TP+FN), F1 = 2PR/(P+R), compute
 | 100527 | 0 | 0 | 0.0002 |
 | 105203 | 0 | 0 | 0.0358 |
 
-`predict()` is just `predict_proba() >= 0.5`. With only 6.5% positives, the default model's probabilities rarely reach 0.5, so it flags almost nothing: high accuracy, low recall. The probabilities still rank risk usefully, and the cost-based threshold in section 6 exploits that. Class weighting moves the probabilities up, which raises recall to 0.73 at the cost of precision (0.17).
+The default 0.5 threshold flags almost no orders because cancellations are rare (6.6%), so most predicted probabilities remain below 0.5, resulting in very low recall. Class weighting gives more importance to cancelled orders, increasing recall to 0.73, but reducing precision to 0.17, meaning Zomato catches more potential cancellations but also generates more false alarms and unnecessary interventions.
 
 ## 4. Five approaches, stratified 5-fold CV on the training set
 
@@ -82,7 +82,7 @@ The same `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)` folds are 
 
 SMOTE runs only inside each training fold. Approach (c) is an `imblearn.pipeline.Pipeline` with the structure `features:FunctionTransformer -> prep:ColumnTransformer -> smote:SMOTE -> model:LogisticRegression`. `cross_validate` refits this whole pipeline on each training fold, so SMOTE creates synthetic positives from that fold's training rows only. When the pipeline scores the validation fold or the test set, imblearn skips sampler steps, so those rows are never oversampled.
 
-**Chosen by mean CV PR-AUC: (a) LogReg default** (0.2596). This is a near-tie: the gap to the runner-up, (d) RandomForest class_weight=balanced (0.2530), is 0.0067, which is smaller than one fold standard deviation (0.0348). The data cannot really separate the top approaches. The stated criterion is still applied as written. The class-weighted and SMOTE variants leave the ranking (and so the PR-AUC) almost unchanged, because they mostly shift probabilities rather than reorder orders. Imbalance is better handled by choosing the threshold (section 6).
+**Chosen by mean CV PR-AUC: (a) LogReg default** (0.2596). Logistic regression is technically the best performer with a CV PR-AUC of 0.2596 compared to 0.2530 for the class-weighted random forest, but the difference is very small relative to fold-to-fold variation, so they are practically tied. Class weighting and SMOTE do not significantly improve PR-AUC because they mainly change the probability distribution or class balance without substantially improving the model's ability to rank high-risk cancellation orders.
 
 ## 5. Interpretable decision tree and pruning
 
@@ -91,7 +91,7 @@ SMOTE runs only inside each training fold. Approach (c) is an `imblearn.pipeline
 | unpruned (no depth limit) | 21 | 742 | 1.0000 | 0.0846 | 0.9154 |
 | pruned (max_depth=4, min_samples_leaf=50) | 4 | 14 | 0.2033 | 0.2071 | -0.0038 |
 
-The unpruned tree memorises the training set (train PR-AUC 1.000) but generalises poorly (test 0.085). Pruning reduces the train-test gap from 0.915 to -0.004 and improves the test PR-AUC.
+The unpruned decision tree severely overfits the training data, achieving a perfect PR-AUC of 1.000 but performing poorly on test data with 0.085. Pruning limits the tree's depth and complexity, reducing overfitting and improving generalization; the pruned tree achieves a much better test PR-AUC of 0.207, making it the better-performing model on unseen data.
 
 | Root node | Value |
 |---|---|
@@ -190,7 +190,7 @@ Chosen threshold: **0.10**. Training OOF cost at it is 5681.4 INR per 1,000 orde
 | Cost at threshold 0.10 (INR/1000) | 5,474.5 |
 | Cost at threshold 0.50 (INR/1000) | 7,161.4 |
 
-Moving from 0.5 to 0.10 saves 1686.9 INR per 1,000 orders on the test set. Because a missed cancellation costs eight times as much as a call, the model should call generously: recall rises from 0.10 to 0.58, and the extra calls are cheap. The threshold is saved in `models/cancel_threshold.json`.
+A threshold of 0.10 is better because missing a cancellation costs ₹120, which is eight times more expensive than an unnecessary confirmation call costing ₹15; therefore, catching more potential cancellations is worth the additional false alarms. It reduces the expected cost from ₹7,161.4 to ₹5,474.5 per 1,000 orders, saving ₹1,686.9 per 1,000 orders, which can significantly reduce Zomato's operational losses at scale.
 
 ## 7. Explanation with SHAP (XGBoost, tree explainer)
 
@@ -214,7 +214,7 @@ Moving from 0.5 to 0.10 saves 1686.9 INR per 1,000 orders on the test set. Becau
 | near median | 108610 | 0.2143 | 0 | 0.1968 | -1.4962 | -1.2995 | -1.2995 | 1.639e-07 | order_value_inr -0.780; payment_mode_cod +0.780; restaurant_freq -0.733 |
 | lowest risk | 104266 | 0.0031 | 0 | 0.1968 | -5.9592 | -5.7624 | -5.7624 | 4.470e-08 | rider_load -1.357; avg_prep_min -1.197; promo_used -0.772 |
 
-This XGBoost model is trained with `scale_pos_weight`, which up-weights cancellations, so its probabilities are inflated relative to the true 6.5% rate. Read them as a risk ranking, not as calibrated chances. The served model is the logistic regression with the cost-chosen threshold.
+The XGBoost risk percentages should be treated as relative risk rankings rather than actual cancellation probabilities because scale_pos_weight inflates the predicted probabilities. They help identify which orders are riskier than others, but the model actually used in production is Logistic Regression with a 0.10 decision threshold, not XGBoost.
 
 
 **In plain language (for an operations manager)**
