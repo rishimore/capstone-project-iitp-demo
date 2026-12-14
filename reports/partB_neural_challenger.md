@@ -82,6 +82,6 @@ Both models use the Stage 2 threshold rule: sweep 0.05 to 0.95 and minimise (120
 
 Paired bootstrap over the test orders (1,000 resamples, seed 42), 95% intervals for MLP minus Stage 2: cost -307.3 to +564.5 INR per 1,000 orders; PR-AUC -0.0646 to +0.0058.
 
-## 5. Recommendation (111 words)
+## 5. Recommendation (105 words)
 
-Serve the Stage 2 model. On the same 2,392 test orders the PR-AUCs are 0.334 (Stage 2) and 0.304 (MLP); the paired-bootstrap interval for the difference (-0.065 to +0.006) includes zero. At their cost-chosen thresholds they cost INR 5474 and 5594 per 1,000 orders (difference interval -307 to +565), so the network buys no reliable saving. The Stage 2 model also wins on interpretability (each coefficient states how a factor such as cash on delivery moves the risk, which operations staff can act on) and on operating cost: one small scikit-learn artefact, no PyTorch runtime, simpler monitoring. Keep the MLP as a monitored challenger and retrain it if data volume grows.
+Zomato should serve the **logistic regression model** because it achieves better observed performance, with a PR-AUC of 0.334 compared to 0.304 for the neural network, and a lower cost of ₹5,474 versus ₹5,594 per 1,000 orders. However, the bootstrap 95% confidence intervals for both PR-AUC and cost include zero, meaning there is insufficient evidence to conclude that either model is reliably better. Logistic regression is the more practical choice because it is lightweight, requires only scikit-learn, runs efficiently, and its coefficients can be explained to operations staff. The neural network should be retained as an experimental benchmark for future evaluation rather than deployed in production.

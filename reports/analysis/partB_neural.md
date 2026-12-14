@@ -18,3 +18,4 @@ Values: {n_test} = 2,392, {s2_prauc} = 0.334, {mlp_prauc} = 0.304,
         {prauc_ci_low} = -0.065, {prauc_ci_high} = +0.006,
         {s2_cost} = 5474, {mlp_cost} = 5594 (INR per 1,000 orders), {cost_ci_low} = -307, {cost_ci_high} = +564
 -->
+Zomato should serve the **logistic regression model** because it achieves better observed performance, with a PR-AUC of 0.334 compared to 0.304 for the neural network, and a lower cost of ₹5,474 versus ₹5,594 per 1,000 orders. However, the bootstrap 95% confidence intervals for both PR-AUC and cost include zero, meaning there is insufficient evidence to conclude that either model is reliably better. Logistic regression is the more practical choice because it is lightweight, requires only scikit-learn, runs efficiently, and its coefficients can be explained to operations staff. The neural network should be retained as an experimental benchmark for future evaluation rather than deployed in production.

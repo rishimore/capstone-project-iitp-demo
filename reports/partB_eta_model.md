@@ -65,7 +65,7 @@ Linear-family design matrix with an intercept: **rank 31, which equals 31 column
 | 29 | 7.5131 | 0.2410 |
 | 31 | 7.5333 | 0.2358 |
 
-Chosen k = **15**. Small k overfits to noisy neighbours, while large k smooths away real distance effects; the CV minimum balances the two.
+Chosen k = **15**. A very small k (such as 1) is sensitive to unusual orders or outliers, such as deliveries delayed by traffic, while a very large k averages too many dissimilar orders and loses important local patterns. A middle value balances noise and generalization, and k = 15 gives the lowest prediction error based on 5-fold cross-validation, making it the best choice.
 
 Linear regression: the three largest coefficients by absolute value (numeric features are standardised, so a numeric coefficient is minutes per standard deviation):
 
@@ -139,7 +139,7 @@ Each penalty strength was chosen by an exhaustive 5-fold grid search, using the 
 | Which | items, hour_sin, restaurant_freq, rest_rating, city_Delhi, city_Mumbai, city_Pune, payment_mode_cod, payment_mode_wallet, cuisine_Pizza |
 | Ridge coefficients exactly 0 | 0 |
 
-A zeroed dummy means "no different from the baseline category". A zeroed numeric feature means the feature adds nothing once the others are known. Lasso can set coefficients to exactly zero because its L1 penalty, alpha x sum|b|, has a corner at 0. Its gradient does not shrink as b approaches 0, so for any coefficient whose benefit to the fit is smaller than alpha, the best value is exactly 0 (a soft-threshold). Ridge's L2 penalty, alpha x sum b^2, is smooth and has zero slope at 0, so it only shrinks coefficients proportionally towards 0 and never makes one exactly 0.
+When Lasso sets a coefficient to exactly 0, it means that the feature is removed from the model because it does not provide additional predictive value after accounting for other features. Ridge only shrinks coefficients towards zero but does not make them exactly zero, whereas Lasso's L1 penalty can eliminate less important features completely, making the model simpler and easier to interpret.
 
 ## 5. Tree ensembles on the ETA validation split
 
@@ -155,7 +155,7 @@ ETA validation split: `train_test_split(train, test_size=0.2, random_state=42)`,
 | XGBoost best iteration | 350 |
 | XGBoost validation RMSE at best iteration | 5.5039 |
 
-The out-of-bag R-squared (0.8368) and the validation R-squared (0.8350) are close. That is expected: each out-of-bag prediction uses only trees that never saw that row, so OOB is an almost free estimate of held-out performance. The early-stopped XGBoost size was then fixed (`n_estimators = best_iteration + 1`) for cross-validation (run R09). No cross-validated estimator ever has `early_stopping_rounds` set.
+The OOB R² (0.8368) and validation R² (0.8350) are almost identical because both evaluate the model on data that the individual trees did not see during training, giving a reliable estimate of generalization performance. OOB evaluation is useful because it provides an internal validation method without requiring a separate validation dataset, saving data and reducing the need for an additional train-validation split.
 
 **Random forest: top five features by two methods**
 
@@ -167,7 +167,7 @@ The out-of-bag R-squared (0.8368) and the validation R-squared (0.8350) are clos
 | 4 | distance_band_short | 0.0876 | distance_band_long | 0.6607 | 0.0342 |
 | 5 | distance_x_rain | 0.0790 | rider_load | 0.6069 | 0.0322 |
 
-The two rankings can disagree. Impurity importance is measured on the training data and favours continuous, high-cardinality features that offer many split points, and it splits credit between correlated features such as `distance_km`, `distance_x_rain` and `distance_band`. Permutation importance measures how much held-out RMSE gets worse when one feature is shuffled. A feature whose information is also carried by a correlated twin loses little when it alone is shuffled.
+Impurity importance measures how much a feature reduces errors during training, but it can favour continuous features with many possible split points, while permutation importance measures how much model performance drops when a feature is shuffled on held-out data. Correlated features such as distance_km, distance_x_rain, and distance_band share similar information, so the model can rely on the remaining features when one is shuffled, making its individual permutation importance appear lower than its actual combined importance.
 
 ## 6. Validation protocol, tuning and experiment tracking
 
@@ -209,7 +209,7 @@ Exhaustive grid searches cover kNN (k), Ridge, Lasso and ElasticNet (alpha x l1_
 
 **Chosen model: Lasso(alpha=0.01)** (run R06). It has the lowest mean CV RMSE, 5.4065 min (fold std 0.1650).
 
-The four best runs by CV RMSE are R06 Lasso(alpha=0.01) 5.4065; R07 ElasticNet(alpha=0.00316228, l1_ratio=0.8) 5.4083; R05 Ridge(alpha=1) 5.4093; R02 LinearRegression 5.4093. The differences among them are smaller than one fold standard deviation (~0.16), so the order of those top runs is not meaningful. The synthetic delivery time is close to additive and linear in distance, kitchen time, rider load, weather and peak hour, which is why simple linear models are as good as boosted trees here.
+Lasso is technically the best model with a CV RMSE of 5.4065 minutes, but the difference from Ridge, ElasticNet, and plain linear regression is negligible compared with the fold-to-fold variation, so they are practically tied. Simple linear models perform as well as boosted trees because delivery time in this dataset is largely determined by additive factors such as distance, kitchen preparation time, rider load, weather, and peak hours, without requiring complex non-linear relationships.
 
 ## 7. Residual and segment analysis (test set, final model)
 
@@ -239,11 +239,11 @@ The four best runs by CV RMSE are R06 Lasso(alpha=0.01) 5.4065; R07 ElasticNet(a
 | long | d > 7 | 330 | 6.305 | 4.950 | 0.193 | 6.312 |
 | distance missing | missing | 91 | 14.076 | 10.447 | 0.189 | 14.152 |
 
-Error spread **grows with distance**: residual standard deviation 4.35 min for short, 4.96 min for medium and 6.31 min for long trips. Longer trips carry more uncertainty: traffic and route variance build up along the way. A single point estimate is therefore less trustworthy for far orders. The app should show a range that widens with distance (for example '35-45 min' near by, '55-75 min' far away) or add a distance-dependent buffer, rather than one number with the same precision for everyone.
+Prediction errors increase with distance because longer trips involve more uncertainty from traffic, road conditions, route changes, and delays, making delivery times harder to predict accurately. Zomato should consider showing customers an ETA range (for example, 40–50 minutes) rather than one exact number, especially for long-distance deliveries, to set realistic expectations and improve customer satisfaction.
 
-**In business terms:** a typical estimate is off by about **4.2 minutes** (MAE). Nine orders in ten are within **8.7 minutes** of the estimate. The baseline of quoting the average misses by 14.7 minutes RMSE, against 5.6 for the model. Four cities sit within a few tenths of a minute of each other, but Pune stands out (6.24 min RMSE against 5.32 for the best city). Part A found no difference in average delivery time between cities, and this city's mean residual is close to 0, so this is a wider spread of errors in its test orders rather than a bias. It is worth watching in monitoring.
+**In business terms:** The ETA model is typically accurate within about 4.2 minutes, and 90% of orders are delivered within 8.7 minutes of the predicted time. Compared with simply quoting the average delivery time, the model reduces prediction error by approximately 62%, making it significantly more reliable. Pune needs closer monitoring because it has the highest prediction error (6.24 minutes RMSE), although its errors are more spread out rather than consistently overestimating or underestimating delivery times.
 
-**Limitations.** The model is least reliable for long-distance orders and for orders whose distance is missing: the distance-missing row has RMSE 14.08 min, because distance, the strongest signal, is replaced by the training median, and long trips have the widest spread (6.31 min standard deviation). It also cannot see the actual kitchen time (excluded as unknown at order time) or live traffic. It is trained on four months of synthetic data, so it must be re-validated before trusting it on new seasons, cities or weather patterns.
+**Limitations.** The model is least reliable for orders with missing distance information (14.08 minutes RMSE) and long-distance deliveries (6.31 minutes error spread), because distance is its strongest predictor and longer trips involve greater uncertainty. It cannot account for actual kitchen preparation time or live traffic, and since it was trained on only four months of synthetic data, it should be tested and validated on real-world data across new cities, seasons, and weather conditions before being trusted for wider deployment.
 
 ## 8. Artefact
 
