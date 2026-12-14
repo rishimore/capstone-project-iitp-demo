@@ -15,9 +15,7 @@ Features: `monthly_orders`, `avg_order_value_inr`, `promo_share`, `late_night_sh
 | 6 | 702.1487 | 39.6027 | 0.0282 | 0.0682 | 2.4213 |
 | 7 | 667.2131 | 34.9356 | 0.0282 | 0.0682 | 2.4213 |
 
-**Elbow.** The WCSS drop from K=2 to K=3 is 2686.4, while K=3 to K=4 gains only 88.9 (ratio 30.23), so the curve bends at K = 3. **Dunn index.** It is highest at K = 3 (0.3342). Beyond that, extra clusters split dense groups, so points of different clusters sit close together and the index falls.
-
-**Chosen K = 3.** Both columns agree: the elbow and the Dunn maximum are at K = 3. That also matches three behaviourally distinct groups in the profiles below.
+K = 3 is the best choice because the WCSS decreases significantly by 2,686 when moving from K = 2 to K = 3, but improves by only 89 when moving to K = 4, indicating diminishing returns. Additionally, K = 3 has the highest Dunn index (0.334), showing the best separation between clusters and making three customer segments the most suitable choice.
 
 ## 2. Segment profiles, actions and PCA
 
@@ -25,9 +23,9 @@ Unscaled means per segment:
 
 | segment | business name | size | monthly_orders | avg_order_value_inr | promo_share | late_night_share | share | recommended action |
 |---|---|---|---|---|---|---|---|---|
-| 0 | Late-night big spenders | 338 | 5.076 | 647.268 | 0.150 | 0.402 | 0.188 | Partner with late-opening premium restaurants and add riders 22:00-01:00; push a curated late-night menu rather than discounts (they already pay the highest basket value). |
-| 1 | Occasional light users | 842 | 3.063 | 280.618 | 0.101 | 0.054 | 0.468 | Win-back nudges at lunch and dinner time with a first-order-of-the-week offer, to raise order frequency from about 3 a month. |
-| 2 | Frequent deal-seekers | 620 | 9.008 | 421.314 | 0.451 | 0.097 | 0.344 | Move them from blanket promo codes to a loyalty or subscription plan (e.g. Gold free delivery), keeping order frequency while cutting the promo cost per order. |
+| 0 | Late-night big spenders | 338 | 5.076 | 647.268 | 0.150 | 0.402 | 0.188 | Ensure reliable late-night service by partnering with more restaurants and maintaining sufficient rider availability to meet their demand. |
+| 1 | Occasional light users | 842 | 3.063 | 280.618 | 0.101 | 0.054 | 0.468 | Increase order frequency through personalized recommendations, re-engagement offers, and convenient repeat-order options. |
+| 2 | Frequent deal-seekers | 620 | 9.008 | 421.314 | 0.451 | 0.097 | 0.344 | Reduce discount dependency by offering loyalty rewards, subscriptions, and targeted promotions that encourage full-price repeat orders. |
 
 **PCA on the four standardised features**
 
@@ -48,7 +46,7 @@ Sum of ratios = 1.000000. Components needed to keep 95% of the variance: **3**.
 | 1 | Occasional light users | -1.5106 | 0.0398 |
 | 2 | Frequent deal-seekers | 1.2697 | -1.2700 |
 
-**Limitation of PCA here.** The four features are only moderately correlated, so the variance is spread out and 3 of 4 components are needed for 95%, leaving little real compression. A 2-D picture drops 6% of the variance. PCA is also linear and maximises variance, not cluster separation, so the axes mix all four behaviours. They are harder to explain to marketing than the raw features, and the groups can overlap in 2-D even when they are separated in 4-D.
+**Limitation of PCA here.** PCA is of limited use because three of the four components are needed to retain 95% of the information, so it provides very little dimensionality reduction; a 2-D view also loses 6.1% of the variance. Its axes mix different customer behaviours, making them difficult to interpret and translate into clear marketing actions compared with the original behaviours.
 
 ## 3. Anomaly detection - three methods
 
@@ -68,7 +66,7 @@ The data are the cleaned orders, training and test together (11,960 rows), with 
 | Isolation forest, contamination 0.01 | 120 | 117 | 0.9750 | 0.9750 | 0.9750 |
 | Isolation forest, contamination 0.02 | 240 | 120 | 0.5000 | 1.0000 | 0.6667 |
 
-The injected anomalies are 1.00% of the orders. A contamination of 0.005 therefore cannot flag them all, so recall is capped. A contamination of 0.02 flags about twice as many orders as there are anomalies, so precision is capped near 0.5.
+At contamination 0.005, the model flags only 60 orders, so it can catch at most half of the 120 true anomalies. At 0.02, it flags 240 orders but catches only 120 true anomalies, meaning half of the flagged orders are false positives and precision falls to 0.50. A contamination of 0.01 works best here because it closely matches the actual 1% anomaly rate, achieving 0.975 precision and recall; in real life, however, the true anomaly rate is unknown, so this setting must be estimated and monitored rather than assumed.
 
 | Evidence | Value |
 |---|---|
@@ -78,7 +76,7 @@ The injected anomalies are 1.00% of the orders. A contamination of 0.005 therefo
 | z = 3 cut-off without the injected baskets | 2,056 INR |
 | smallest injected basket value | 14,264 INR |
 
-**Deployment recommendation (114 words).** Deploy the isolation forest (contamination 0.01): F1 0.975, precision 0.975, recall 0.975. The z-score rule scores 1.000 here, but that result is fragile. A z-score rule fails when the data are strongly skewed, so |z| > 3 is not a rare tail, and when many extreme values inflate the mean and standard deviation, raising the cut-off until the extremes mask themselves. Both conditions are present: order_value_inr has skewness 10.58 in Part A (10.46 here), and the injected baskets lift the z cut-off from 2,056 to 9,183 INR. It works only because every injected basket is above 14,264 INR. The forest uses five features and no mean or standard deviation, so it is not masked.
+**Deployment recommendation (88 words).** Zomato should deploy the isolation forest because it achieves a strong F1 score of 0.975 while using five features to detect anomalies without relying on the mean or standard deviation. The z-score's perfect F1 of 1.000 is fragile because the highly skewed order values violate its normality assumption, and extreme baskets inflate the standard deviation through masking. It worked only because all injected anomalies exceeded ₹14,264; smaller but suspicious baskets, such as ₹8,000, could go undetected. Isolation forest is therefore the safer and more robust choice for production.
 
 ## 5. Item-based collaborative filtering
 
@@ -107,7 +105,7 @@ The injected anomalies are 1.00% of the orders. A contamination of 0.005 therefo
 | held-out ratings whose user has no training rating (global mean used) | 10 |
 | held-out ratings with no positive-similarity neighbour (user mean used) | 573 |
 
-The item-based predictor is lower (1.005 vs 1.175). One reason, grounded in the sparsity: with 91.8% of the matrix empty, each user has rated only about 6.6 of 80 restaurants. Personalising through the user's own mean and a few similar restaurants still captures taste: a user who loves one cuisine rates its restaurants high and the others low. The global mean ignores that entirely. The same sparsity limits the gain: many predictions fall back to the user's mean because there are few co-rated neighbours.
+Item-based collaborative filtering outperforms the global mean (RMSE 1.005 vs. 1.175) because it uses each customer's rating history and similarities between restaurants to make more personalized predictions. However, the ratings matrix is 91.8% empty, so sparse data limits the number of useful similarities; for 573 held-out ratings, the model had no similar restaurant to use and had to fall back to the user's average rating.
 
 **Top 5 recommendations.** The model is refit on all ratings, and restaurants each user already rated are excluded. Lists are ordered by predicted rating (rounded to 6 decimals), with ties broken by the smaller restaurant_id.
 
@@ -129,4 +127,4 @@ The item-based predictor is lower (1.005 vs 1.175). One reason, grounded in the 
 | 3 | 4 | 13 | 4.000000 | 3 | 2.666667 |
 | 3 | 5 | 14 | 4.000000 | 3 | 2.666667 |
 
-User 3 has only 3 ratings, so most restaurants have no positive-similarity neighbour among them. Those predictions all equal the user's mean, and the tie-break by restaurant_id decides the list. That is the cold-start weakness of item-based filtering.
+User 3 receives identical predictions because the system has too little rating history to find similar restaurants, so it repeatedly falls back to the user's average rating of 4.0; this is a cold-start problem caused by sparse user data. Zomato can address this by recommending popular or highly rated restaurants, using city- and cuisine-based preferences, and asking new users about their favourite cuisines or restaurant types during onboarding.
