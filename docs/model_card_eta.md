@@ -62,23 +62,14 @@ By segment (test set):
 | missing (imputed) | 46 | 6.47 | -2.52 |
 
 ## Limitations
-- Errors grow with distance, and are almost three times larger when distance is missing and imputed. The API therefore
-  requires `distance_km`; a client that sends a default value would get the same large errors without any warning.
-- Pune's RMSE is about 15% higher than the other cities'. The cause has not been investigated yet.
-- A linear model: interactions beyond distance x rain are not captured. Tree and boosting models did not beat it in
-  cross-validation (Part B runs R08 to R12; best XGBoost CV RMSE 5.49 against 5.41).
-- The 90% interval logged by the API (+/- 8.9 min) uses one global RMSE. It is too narrow for long or missing-distance
-  orders and too wide for short ones.
-- Synthetic data: real deliveries have traffic, festivals, restaurant queues and rider behaviour the generator does not
-  model. All figures must be re-measured on real data before use.
-- Drift: a 4 km shift in distance gives PSI 4.9 (Part E report section 5). The retraining rule there applies.
+- Long-distance orders: Prediction errors increase with distance, so ETAs for longer trips are less reliable.
+- Missing distance data: When distance is unavailable, RMSE rises to 14.08 minutes, roughly 2.5 times the overall error, so these predictions should be treated with caution. The API therefore requires `distance_km`: a request without it is rejected rather than used for a prediction.
+- City-level variation: Pune has around 15% higher prediction error than other cities, and the cause has not yet been investigated.
+- Uncertainty estimates: The API gives every order the same ±8.9-minute range, which may understate uncertainty for long trips and overstate it for short trips.
+- Real-world conditions and model complexity: The model is linear and trained on synthetic data, so it may not capture complex patterns or real-world factors such as traffic, festivals and restaurant queues, despite trees not outperforming it in testing.
 
 ## Ethical considerations
-- Customer impact: an estimate that is too optimistic in some cities or for long distances sets wrong expectations for
-  those customers. Monitor the error by city and distance band, not only overall.
-- Riders: the estimate must not be used to rate or penalise riders. Delays caused by kitchen time, weather and load are
-  outside the rider's control, and the model does not separate them.
-- Privacy: the model uses no customer identifier. Prediction logs store only the prediction, version, endpoint,
-  confidence and latency (Part E section 4).
-- City is an input. Location is not a protected attribute itself, but it can be a proxy for income or community, so
-  per-city errors are reported in this card.
+- Customer fairness: Less accurate ETAs for long trips or particular cities, such as Pune, may disadvantage those customers. Monitor prediction errors across cities and distance ranges, investigate persistent gaps and communicate uncertainty honestly.
+- Rider accountability: ETAs must not be used to rate, penalise or punish riders because the model cannot distinguish rider delays from restaurant preparation, weather or workload. Rider performance should be assessed separately using appropriate evidence.
+- Privacy: The model does not use customer IDs, and prediction logs contain no personal identifiers. Maintain this data-minimisation approach and avoid adding identifiable information unless strictly necessary.
+- Location-based discrimination: City is a model input and could act as a proxy for income or community. Monitor city-level outcomes for unfair differences and document the justification and impact of any location-based model decisions.

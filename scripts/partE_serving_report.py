@@ -20,10 +20,12 @@ from sklearn.model_selection import StratifiedKFold, cross_val_predict
 from mlops import drift, monitoring, pipeline_gates
 from src import costs
 from src.features import RAW_INPUT_COLS, distance_band
+from src.analysis_text import AnalysisText
 from src.reporting import md_kv, md_table
 
 SEED = 42
 REPORT = "reports/partE_serving_and_responsible_ai.md"
+ANALYSIS = "reports/analysis/partE.md"   # the student's own-words paragraphs
 CALL_COST = 60.0          # INR per human support call (assumption: 4 x the INR 15 confirmation message)
 LOG_KEYS = {"timestamp", "model_version", "endpoint", "prediction", "confidence", "latency_ms"}
 
@@ -415,6 +417,21 @@ w(f"\nPer 1,000 orders the three-band policy spends INR {total_contact:,.0f} on 
   f"{band_df.loc[2, 'cancellation rate in band']:.0%} of orders are actually cancelled. A person makes the call and "
   "decides what to do; the model never cancels an order or changes a customer's options on its own, and every flag "
   "can be overridden.\n")
+
+# ------------------------------------------------------------------ own-words paragraphs (reports/analysis/partE.md)
+OWN = AnalysisText(ANALYSIS)
+V = {"p50": f"{server['p50']:.1f}", "p95": f"{server['p95']:.1f}", "p99": f"{server['p99']:.1f}",
+     "selection_ratio": f"{ratio:.2f}", "three_band_cost": f"{three_band_cost:,.0f}", "two_band_cost": f"{two_band_cost:,.0f}"}
+OWN.replace_paragraph(L, "minority_floor", "The 5 percent minority-share floor", V)
+OWN.replace_paragraph(L, "p99", "The P99 matters more than the average", V)
+OWN.replace_paragraph(L, "drift_reading", "The unshifted test set shows no drift", V)
+OWN.replace_paragraph(L, "retraining_rule", "**Retraining rule.**", V, prefix="**Retraining rule.** ")
+OWN.replace_paragraph(L, "fairness_interpretation", "**Interpretation.** The selection ratio", V, prefix="**Interpretation.** ")
+OWN.replace_paragraph(L, "fairness_mitigation", "**Mitigation and trade-off.**", V, prefix="**Mitigation and trade-off.** ")
+OWN.replace_paragraph(L, "privacy_decision", "**Decision: prediction logs store no identifiers", V,
+                      prefix="**Decision: prediction logs store no identifiers at all.** ")
+OWN.replace_paragraph(L, "oversight_cost", "the three-band policy spends", V)
+print(f"[E] {OWN.summary()}")
 
 with open(REPORT, "w", encoding="utf-8") as f:
     f.write("\n".join(L) + "\n")

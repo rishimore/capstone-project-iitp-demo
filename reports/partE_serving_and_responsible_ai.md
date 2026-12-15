@@ -41,7 +41,7 @@ Request bodies are Pydantic models: `items` 1 to 50, `weather` one of `clear` / 
 
 The deliberately failing run (training copy with `rider_load` set to one value) is in the verification log: the data-quality gate names the constant column and the script exits with status 1.
 
-The 5 percent minority-share floor is a parameter (`--min-minority-share`) because a naturally rare event such as fraud or, here, cancellation (6.5%) has a low share by nature, so the floor must be set per use case and relaxed for a genuinely rare target instead of blocking every release of a valid model.
+The minimum minority-class share should be adjustable because different use cases have naturally different class distributions; a fixed 5% floor could unnecessarily block a good fraud model when fraud occurs in only 0.5% of transactions. Setting the threshold per use case allows release checks to account for the real-world rarity of the target class while still preventing models from being trained on insufficient minority-class data.
 
 ## 4. Structured logging and metrics
 
@@ -62,7 +62,7 @@ Every prediction appends one JSON line to `logs/predictions.jsonl` with exactly 
 | errors_total (counter) | 0 |
 | flagged share of last 100 cancel-risk predictions (gauge) | 0.1100 |
 
-The P99 matters more than the average because the average hides the slow tail: with many requests per user session, a customer meets a P99-slow response regularly, and service-level targets and time-outs are set on the tail, not the mean.
+P99 matters because the average can hide slow requests that make some customers wait much longer than expected. Since one session involves many requests, even a small percentage of slow responses can affect the overall user experience, causing delays and making the service feel unreliable.
 
 ## 5. Drift
 
@@ -92,9 +92,9 @@ Reference: `data/train.csv` (9,568 rows, 193 with missing weather). (a) `data/te
 | promo_used | model feature | 1 | 0.0080 | 0.9996 | 0.0000 | no drift |
 | weather | model feature | 4 | n/a (categorical) | n/a | 0.2326 | significant drift |
 
-The unshifted test set shows no drift on any input (largest PSI 0.0031), as expected from a random split. The shifted copy flags `distance_km` (PSI 4.89, KS statistic 0.62): adding 4 km pushes most orders into the top reference bin. Weather reaches PSI 0.233, also above 0.2, because heavy rain triples. The other inputs are unchanged, so their values match table (a). `prep_time_min` is monitored even though it is not a model feature: a change in kitchen times would still move delivery times. With 2,392 rows the KS test rejects at a very small shift, so the PSI bands, not the p-value, drive the action.
+The real test set shows no meaningful drift, with all PSI values below 0.01, while the shifted copy shows significant drift in distance (PSI 4.89) and moderate-to-significant drift in weather (PSI 0.233), so the check detected the injected shift without falsely flagging the unchanged real data. PSI is more useful here because it measures the size of the distribution change, whereas the KS test's p-value can become statistically significant for very small shifts when the sample size is large.
 
-**Retraining rule.** If any model feature shows PSI above 0.2 in a weekly window, or stays between 0.1 and 0.2 for three weeks in a row, we retrain on the most recent 12 weeks and promote the new model only if it passes all three release gates. Independently, if the live ETA RMSE or the cancel-risk cost per 1,000 orders (measured when outcomes arrive) worsens by more than 10% against the release value, we retrain even without input drift.
+**Retraining rule.** Retrain if any important feature has PSI above 0.2 for one consecutive week, or PSI between 0.1 and 0.2 for three consecutive weeks, using the most recent 8 weeks of labelled data. Before replacing the current model, the new model must pass all three release gates (data quality, model performance and output checks) and perform at least as well as the existing model on a holdout test set. Retraining should also be triggered if live ETA error or cancellation cost per 1,000 orders rises beyond an agreed threshold for a sustained period, even when no input drift is detected.
 
 ## 6. Responsible AI
 
@@ -115,9 +115,9 @@ The unshifted test set shows no drift on any input (largest PSI 0.0031), as expe
 | selection ratio (min / max selection rate) | 0.6880 |
 | flag (selection ratio below 0.80) | yes |
 
-**Interpretation.** The selection ratio is 0.69 (Delhi lowest, Mumbai highest), so it is below the 0.80 rule of thumb. The true-positive rate ranges from 0.51 (Pune) to 0.69 (Hyderabad). These gaps rest on only 25 to 41 cancellations per city, where one standard error of a rate near 0.5 is about 0.10, so most of the TPR gap is within sampling noise and should not be read as a proven bias. The selection rates do not simply follow the actual cancellation rates (Bengaluru 0.064, Delhi 0.056, Hyderabad 0.068, Mumbai 0.055, Pune 0.087; Spearman correlation -0.40): Mumbai has the lowest cancellation rate but the highest false-positive rate, so its customers receive the most unnecessary confirmation messages, while Pune has the highest cancellation rate but a below-average selection rate. City is an input feature, so the score uses location directly; city is not a protected attribute itself but can stand in for income or community, so this pattern is worth watching even though the sample is small.
+**Interpretation.** This is a potential fairness concern, not proven bias, because each city has only 25–41 cancellations and the observed recall differences could partly be statistical noise. Mumbai customers are flagged most often and face the highest false-alarm rate (0.20), despite Mumbai having the lowest actual cancellation rate (0.055), while Pune has the highest cancellation rate (0.087) but a lower flagged share (0.16). It still deserves monitoring because city may act as a proxy for income or community, and the selection ratio of 0.69 is below the 0.80 rule of thumb, potentially causing customers in some cities to be treated differently.
 
-**Mitigation and trade-off.** Monitor recall per city on a rolling quarter with enough positives, and if a city's recall stays clearly lower, set a per-city threshold so every city reaches the same recall (equal opportunity). The trade-off: the lower threshold in that city sends more confirmation messages to customers who would not have cancelled, raising the INR 15 false-positive cost there, and per-city thresholds treat identical orders differently by location, which must be justified and documented.
+**Mitigation and trade-off.** I would monitor recall and false-alarm rates across cities over time and investigate the causes before changing the model; if a persistent gap is confirmed, I would evaluate per-city thresholds as a possible equal-opportunity measure. The trade-off is that a lower threshold may catch more cancellations but also generate more unnecessary confirmation messages at ₹15 each, while treating identical orders differently by city. Any change should document the evidence, business justification, customer impact, additional cost, and reasons for using different thresholds, with regular reviews to ensure the disparity is reduced without creating unacceptable harm.
 
 ### (ii) Privacy
 
@@ -166,7 +166,7 @@ The unshifted test set shows no drift on any input (largest PSI 0.0031), as expe
 
 **Definitions.** Pseudonymisation replaces an identifier with a stand-in (for example a keyed hash) so the data no longer names the person directly but can be re-linked by whoever holds the key, so it is still personal data. Anonymisation removes or coarsens identifiers and quasi-identifiers so that nobody, with any reasonable means, can link a record back to a person, so it is no longer personal data.
 
-**Decision: prediction logs store no identifiers at all.** Monitoring (latency, error counts, flagged share, drift of the prediction) needs none of them, so storing even a pseudonymised `customer_id` or `order_id` would add re-identification risk without a purpose (data minimisation). Order time, city and amount are quasi-identifiers and are left out for the same reason. If outcome-based monitoring later needs to join a prediction to its outcome, the join should use a random per-request id that is stored only alongside the outcome table and deleted after the evaluation window, not a customer key.
+**Decision: prediction logs store no identifiers at all.** Storing no customer or order identifiers reduces the risk of linking prediction logs to individuals, and monitoring only needs aggregate information such as prediction rates, confidence, latency and model version. Time, city and amount are also excluded because, especially when combined, they could act as quasi-identifiers and reveal someone's identity. If predictions need to be matched to outcomes for evaluation, use a random per-request ID stored separately in a restricted outcome table, then delete the ID and mapping after evaluation is complete.
 
 ### (iii) Documentation
 
@@ -223,5 +223,5 @@ The band edges come from the Part B Stage 2 cost sweep on the training out-of-fo
 | medium | 0.10 to 0.33 | proactive confirmation message | 154.68 | 0.15 | 23.41 | 2,320.23 | 0.00 |
 | high | 0.33 to 1.00 (incl.) | human support call | 27.59 | 0.53 | 14.63 | 1,655.52 | 0.00 |
 
-Per 1,000 orders the three-band policy spends INR 3,976 on contacts and leaves INR 3,311 of expected cost in unflagged cancellations. In Part B's accounting (a miss costs INR 120, an unnecessary contact its own cost) it costs INR 6,058 per 1,000 against INR 5,474 for the two-band, message-only policy. The difference is the price of calling the high band instead of messaging it, and is worth paying only if a call prevents clearly more cancellations than a message, which the cost model does not measure and a pilot would have to confirm. Calls cost four times a message, so they are kept for the 28 highest-risk orders per 1,000, where about 53% of orders are actually cancelled. A person makes the call and decides what to do; the model never cancels an order or changes a customer's options on its own, and every flag can be overridden.
+The human call is not yet proven worth its extra ₹584 per 1,000 orders; a pilot should demonstrate that calls prevent enough additional cancellations compared with confirmation messages to justify the extra cost. The model only estimates cancellation risk and assigns an action band, while a human makes the final decision, can override every flag, and retains control over whether an order is cancelled or the customer's options are changed.
 

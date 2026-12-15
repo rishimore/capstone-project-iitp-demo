@@ -63,24 +63,14 @@ ratio 0.69 (below 0.80, flagged). See the Part E report, section 6 (i).
 | heavy_rain | 184 | 28 | 0.492 | 0.821 | 0.235 |
 
 ## Limitations
-- Weak separation: PR-AUC 0.33. About four out of five flagged orders are not cancelled. The flag is a prompt for a
-  cheap contact, not evidence.
-- Segment figures rest on few positives (9 to 63 per segment), so differences of 0.1 to 0.2 in recall are within
-  sampling noise.
-- The threshold depends on the assumed costs (INR 120 / 15). If the real costs differ, the threshold must be
-  re-derived with the same sweep (`src/costs.py`).
-- Probabilities are not recalibrated. They rank orders well enough for the threshold policy, but they should not be
-  read as exact cancellation chances.
-- Synthetic data and a single time period: no seasonality, real customer behaviour or feedback effects (contacting a
-  customer changes the outcome that later training data records).
+- False positives: With a PR-AUC of 0.33, roughly 4 out of 5 flagged orders do not result in cancellation. A flag should trigger a low-cost confirmation check, not be treated as proof that a customer will cancel.
+- Small segment samples: Segment-level results are based on only 9–63 cancellations, so observed recall differences of 0.1–0.2 may reflect statistical noise rather than genuine performance gaps.
+- Cost-dependent threshold: The 0.10 threshold assumes a ₹120 cost for a missed cancellation and ₹15 per confirmation message. If these costs change, the threshold should be recalculated.
+- Uncalibrated probabilities: The model can rank orders by cancellation risk, but its predicted probabilities should not be interpreted as exact likelihoods; for example, a score of 0.30 does not necessarily mean a 30% cancellation probability.
+- Synthetic and limited data: The model was trained on synthetic data from one period, so its performance may not generalise to real-world conditions. Confirmation messages also influence customer behaviour, creating a feedback effect that can change the data used for future training.
 
 ## Ethical considerations
-- Cash-on-delivery customers get most of the flags (recall 0.79), because COD orders are cancelled more often. Payment
-  mode can follow income, so the policy must not lead to restricting COD for flagged customers without a separate
-  review.
-- City is an input, and the selection ratio across cities is 0.69. Mumbai customers receive the most unnecessary
-  confirmations (FPR 0.20) although Mumbai has the lowest cancellation rate. Monitor this per quarter; the mitigation
-  and its trade-off are in the Part E report.
-- Human oversight: three risk bands (no action / confirmation message / human call), and every flag can be overridden
-  by the operator.
-- Privacy: no customer identifier is a feature, and prediction logs store no identifiers (Part E section 6 (ii)).
+- Payment-mode fairness: COD customers receive more flags (recall 0.79), and payment mode may act as a proxy for income. The model must not automatically restrict COD or penalise customers; monitor outcomes across payment groups and investigate unfair differences.
+- City-level fairness: The selection ratio of 0.69 is below the 0.80 rule of thumb, while Mumbai has the highest false-alarm rate (0.20) despite the lowest cancellation rate. Monitor city-level recall and false alarms, investigate persistent disparities, and evaluate any threshold changes carefully.
+- Human oversight: Risk flags should guide proportionate actions, not make decisions automatically. Confirmation messages and calls should remain subject to human review, and staff must be able to override every flag; the model must never independently cancel orders or restrict customer options.
+- Privacy and data minimisation: The model does not use customer IDs, and prediction logs contain no identifiers. Preserve this approach, restrict access to evaluation data, and avoid introducing identifiable information unless it is genuinely necessary.
