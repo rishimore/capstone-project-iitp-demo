@@ -1,14 +1,46 @@
 {
- "grader": "draft grades written with the AI coding assistant against the reference policies; the student must review and replace them with their own judgement",
+ "grader": "the student's own grades and notes, each answer compared against its reference policy",
  "scale": "accuracy 1-5: 5 = all facts of the reference policy stated correctly, 3 = partly correct or incomplete, 1 = wrong, contradicts the policy, or no answer",
  "grades": [
-  {"question": 1, "human accuracy": 1, "note": "cites ZPOL-RP-09 (partner payouts) and invents conditions; the refund-for-missing-items rule is absent"},
-  {"question": 2, "human accuracy": 4, "note": "correct 5 to 7 working days; omits that it applies before the restaurant accepts"},
-  {"question": 5, "human accuracy": 1, "note": "uses the late-night and contactless policies; never says the order is re-assigned after 10 minutes"},
-  {"question": 7, "human accuracy": 1, "note": "says cash is allowed above INR 3,000, the opposite of the policy"},
-  {"question": 8, "human accuracy": 1, "note": "claims no policy covers it although ZPOL-AC-01 was retrieved first"},
-  {"question": 10, "human accuracy": 3, "note": "2-hour limit correct, but invents 'until the next day' and omits the written description"},
-  {"question": 12, "human accuracy": 1, "note": "says both codes apply, the opposite of 'stacking codes is not allowed'"},
-  {"question": 14, "human accuracy": 3, "note": "circular (the form is ZF-330) and omits the 48-hour limit"}
+  {
+   "question": 1,
+   "human accuracy": 1,
+   "note": "The answer gives unrelated compensation conditions and policies instead of explaining that missing-item refunds are approved within 24 hours when reported in the app."
+  },
+  {
+   "question": 2,
+   "human accuracy": 4,
+   "note": "The refund timeline of 5–7 working days is correct, but the answer omits that the order must be cancelled before restaurant acceptance and the refund goes to the original payment method."
+  },
+  {
+   "question": 5,
+   "human accuracy": 1,
+   "note": "The answer discusses unrelated late-night and contactless delivery policies and fails to explain the 10-minute rule and rider reassignment."
+  },
+  {
+   "question": 7,
+   "human accuracy": 1,
+   "note": "The answer directly contradicts the policy. Cash on delivery is not allowed for orders above ₹3,000, so a ₹4,500 order cannot be paid in cash."
+  },
+  {
+   "question": 8,
+   "human accuracy": 1,
+   "note": "The answer incorrectly claims there is no relevant policy. It should explain that account deletion is completed within 30 days, with only legally required invoices retained."
+  },
+  {
+   "question": 10,
+   "human accuracy": 3,
+   "note": "It mentions the correct 2-hour complaint window but incorrectly introduces the next-day detail and omits the requirement for a written description of the problem."
+  },
+  {
+   "question": 12,
+   "human accuracy": 1,
+   "note": "The answer directly contradicts the policy. Only one promo code can be applied per order; coupon stacking is not allowed."
+  },
+  {
+   "question": 14,
+   "human accuracy": 3,
+   "note": "It identifies ZF-330 but merely repeats the form name and omits that restaurant partners must submit it within 48 hours of cancellation."
+  }
  ]
 }

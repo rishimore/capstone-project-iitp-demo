@@ -46,16 +46,21 @@ class AnalysisText:
         self.used_own.append(key)
         return _PLACEHOLDER.sub(fill, own)
 
-    def replace_paragraph(self, R, key, marker, values, prefix=""):
+    def replace_paragraph(self, R, key, marker, values, prefix="", keep_through=None):
         """In the list of report chunks R, swap the one chunk containing `marker` for the student's text.
 
-        `prefix` (for example a bold label or a computed fact) is kept in front of the student's text. A
-        missing or empty section leaves the chunk as it is. Exactly one chunk must contain the marker."""
+        `prefix` (for example a bold label or a computed fact) is kept in front of the student's text.
+        `keep_through` instead keeps the chunk's own opening, up to and including the first occurrence of that
+        string (for example a heading line with computed numbers). A missing or empty section leaves the chunk
+        as it is. Exactly one chunk must contain the marker."""
         hits = [i for i, chunk in enumerate(R) if marker in chunk]
         if len(hits) != 1:
             raise ValueError(f"marker for section '{key}' found in {len(hits)} report chunks, expected 1: {marker!r}")
         i = hits[0]
         default = R[i].strip("\n")
+        if keep_through is not None:
+            cut = default.index(keep_through) + len(keep_through)
+            prefix = default[:cut]
         text = self.render(key, default, values)
         if text is not default:
             lead = R[i][: len(R[i]) - len(R[i].lstrip("\n"))]
