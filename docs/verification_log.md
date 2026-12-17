@@ -476,3 +476,88 @@ Weather missing counts match the brief: 193 of 9,568 training rows and 46 of 2,3
 taking heavy_rain from 184 to 598 rows (25%). Shifted copy: distance_km PSI 4.89 (significant); unshifted: every PSI
 below 0.004.
 
+## Final reproduction run (fresh clone, 2026-12-17)
+
+The repository was cloned fresh from GitHub (`main` at `a89f8a3`) into an empty folder, and every step was run in
+order with `PYTHONPATH=.` and the pinned virtual environment. The only file copied in from the working copy was the
+local model's answer cache, `.cache/llm_cache.json` (git-ignored); without it, Part D gives the same results but
+takes about an hour, because the support models generate every answer again. Each step's output is filtered to its
+summary lines; `exit` is the step's exit status and run time.
+
+```
+clone: a89f8a3 2026-12-15 twenty-first commit: add my own Part E analysis and model card sections
+
+================ data/generate_data.py
+---- exit 0, 7 s
+
+================ scripts/partA_clean_and_audit.py
+[A] own-words analysis: 9/9 sections from reports/analysis/partA.md
+[A] DONE - cleaned rows 11,960; train 9,568; test 2,392
+---- exit 0, 17 s
+
+================ scripts/partB_eta.py
+[B1] own-words analysis: 8/8 sections from reports/analysis/partB_eta.md
+[B1] DONE - FINAL Lasso(alpha=0.01): test RMSE 5.570 (baseline 14.750, 62.2% lower) in 297s
+---- exit 0, 307 s
+
+================ scripts/partB_cancel.py
+[B2] own-words analysis: 7/7 sections from reports/analysis/partB_cancel.md
+[B2] DONE - (a) LogReg default: CV PR-AUC 0.2596, threshold 0.10, test cost 5474.5 INR/1000 (vs 7161.4 at 0.5) in 31s
+---- exit 0, 44 s
+
+================ scripts/partB_neural.py
+[B3] own-words analysis: 1/1 sections from reports/analysis/partB_neural.md
+[B3] DONE - MLP test PR-AUC 0.3042 vs Stage 2 0.3338; serve Stage 2 model (21s)
+---- exit 0, 39 s
+
+================ scripts/partC_customer_intelligence.py
+[C] own-words analysis: 9/9 sections from reports/analysis/partC.md
+[C] DONE - K=3; best anomaly F1 1.000 ((a) z-score, abs(z) > 3 on order_value_inr); RMSE global 1.175 vs item-based 1.005 (5s)
+---- exit 0, 12 s
+
+================ scripts/partD_build_index.py
+[D-index] DONE - 18 documents indexed (18 in the corpus)
+---- exit 0, 68 s
+
+================ scripts/partD_support_assistant.py
+[D] own-words analysis: 11/11 sections from reports/analysis/partD.md
+[D] DONE - triage acc zero/few 0.70/0.88; best retriever hybrid+rerank (MRR 0.863); threshold 0.25; judge accuracy mean 4.75 (39s)
+---- exit 0, 47 s
+
+================ tests/api_checks.py
+ALL API CHECKS PASSED
+---- exit 0, 38 s
+
+================ mlops/pipeline_gates.py
+RELEASE ALLOWED - 3/3 gates passed
+---- exit 0, 7 s
+
+================ mlops/pipeline_gates.py --corrupt-constant rider_load
+RELEASE BLOCKED - reasons:
+  - [data quality] no constant feature: constant input column(s) ['rider_load']; constant model feature(s) ['rider_load']
+---- exit 1, 8 s
+
+================ mlops/drift.py
+    distance_km       model feature    10   0.6178 0.0000 4.8945 significant drift
+        weather       model feature     4      NaN    NaN 0.2326 significant drift
+---- exit 0, 10 s
+
+================ scripts/partE_serving_report.py
+[E] own-words analysis: 8/8 sections from reports/analysis/partE.md
+[E] DONE - latency P50/P95/P99 32.2/38.3/42.3 ms (server); PSI distance_km test 0.0031 vs shifted 4.89; selection ratio 0.69; bands 0.10/0.33
+---- exit 0, 22 s
+
+================ files changed by the run (vs the committed versions)
+ M experiments/experiment_log.csv
+ M reports/partE_serving_and_responsible_ai.md
+ experiments/experiment_log.csv              | 4 ++--
+ reports/partE_serving_and_responsible_ai.md | 4 ++--
+ 2 files changed, 4 insertions(+), 4 deletions(-)
+```
+
+All 13 steps finished with the expected status: every script exited 0, and the deliberately corrupted gate run
+exited 1. All 53 own-words analysis sections were read back from `reports/analysis/` (Part A 9, Part B 16, Part C 9,
+Part D 11, Part E 8). Every model metric matches the committed reports. The run changed only two files compared
+with the committed versions: the latency figures in the Part E report, which depend on machine load (this run
+32.2 / 38.3 / 42.3 ms against the 9.9 / 12.8 / 17.5 ms recorded above), and the last digit of two random-forest
+values in `experiments/experiment_log.csv` (floating-point rounding). Neither change was committed.
